@@ -1,0 +1,76 @@
+# Vendored, offline rules for the remaining high-severity CodeQL python classes
+# that ruff-S either misses or only flags positionally (no taint): command
+# injection, unsafe deserialization, SQL string-building, and dynamic code exec.
+# Pattern-mode (not taint) - these flag dangerous *constructs* regardless of
+# source, matching CodeQL's "dangerous sink" queries; tune via the baseline.
+rules:
+  - id: py-subprocess-shell-true-fstring
+    languages: [python]
+    severity: ERROR
+    message: >-
+      subprocess invoked with shell=True on an interpolated string - shell
+      metacharacters in the interpolated value yield command injection (CWE-78).
+      Use a list argv without shell=True.
+    metadata:
+      category: security
+      cwe: "CWE-78: OS Command Injection"
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.run(f"...", ..., shell=True, ...)
+          - pattern: subprocess.call(f"...", ..., shell=True, ...)
+          - pattern: subprocess.Popen(f"...", ..., shell=True, ...)
+          - pattern: subprocess.check_output(f"...", ..., shell=True, ...)
+          - pattern: os.system(f"...")
+          - pattern: os.popen(f"...")
+
+  - id: py-unsafe-deserialization
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Unsafe deserialization (CWE-502). pickle/marshal and yaml.load without
+      SafeLoader execute arbitrary code on crafted input. Use json, or
+      yaml.safe_load, and never unpickle untrusted data.
+    metadata:
+      category: security
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+    patterns:
+      - pattern-either:
+          - pattern: yaml.load($X)
+          - pattern: marshal.loads(...)
+          - pattern: marshal.load(...)
+
+  - id: py-sql-string-built
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL statement built by string interpolation/concatenation then executed
+      (CWE-89). Use parameterized queries (placeholders + bound params).
+    metadata:
+      category: security
+      cwe: "CWE-89: SQL Injection"
+    patterns:
+      - pattern-either:
+          - pattern: $CUR.execute(f"...{$X}...", ...)
+          - pattern: $CUR.execute("..." % $X, ...)
+          - pattern: $CUR.execute("..." + $X, ...)
+          - pattern: $CUR.executescript(f"...{$X}...")
+      # the safe dynamic-placeholder pattern (",".join("?"*n)) is NOT an f-string
+      # interpolation of data, so it does not match the patterns above.
+
+  - id: py-dynamic-code-exec
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Dynamic code execution (CWE-95). eval()/exec() on a non-constant value
+      runs arbitrary code. Avoid, or restrict to a vetted constant.
+    metadata:
+      category: security
+      cwe: "CWE-95: Eval Injection"
+    patterns:
+      - pattern-either:
+          - pattern: eval($X, ...)
+          - pattern: exec($X, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+      # a compiled constant (compile() of a known module script) is not injection
+      - pattern-not: exec(compile(...), ...)

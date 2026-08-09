@@ -1,0 +1,39 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sddc-redfish-rules
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+  - name: sddc-redfish
+    rules:
+    - alert: BMCScrapeFailing
+      expr: redfish_scrape_success == 0
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Redfish scrape failing for {{ $labels.node }}"
+    - alert: BMCInletTemperatureHigh
+      expr: max by (node) (redfish_temperature_celsius{context="intake"}) > 40
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Inlet temperature >40C on {{ $labels.node }}"
+    - alert: PSUUnhealthy
+      expr: redfish_psu_health == 0
+      for: 10m
+      labels:
+        severity: critical
+      annotations:
+        summary: "PSU {{ $labels.psu }} unhealthy on {{ $labels.node }}"
+    - alert: DriveMediaWearHigh
+      expr: redfish_drive_predicted_media_life_left_percent < 10
+      for: 1h
+      labels:
+        severity: warning
+      annotations:
+        summary: "Drive {{ $labels.drive }} <10% media life on {{ $labels.node }}"

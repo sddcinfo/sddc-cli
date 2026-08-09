@@ -1,0 +1,6 @@
+apiVersion: v2
+name: repo-wiki
+description: Always-on fleet code-wiki served from the GB10 (nginx, NodePort)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

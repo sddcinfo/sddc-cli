@@ -1,0 +1,17 @@
+{
+  "uid": "sddc-overview",
+  "title": "SDDC Overview",
+  "tags": ["sddc"],
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {"from": "now-6h", "to": "now"},
+  "templating": {"list": [{"name": "cluster", "type": "query", "datasource": {"type": "prometheus", "uid": "prometheus"}, "query": "label_values(up, cluster)", "includeAll": true, "multi": true}]},
+  "panels": [
+    {"id": 1, "title": "Targets up", "type": "stat", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 6, "w": 6, "x": 0, "y": 0}, "targets": [{"expr": "count(up == 1)", "refId": "A"}]},
+    {"id": 2, "title": "Targets down", "type": "stat", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 6, "w": 6, "x": 6, "y": 0}, "targets": [{"expr": "count(up == 0)", "refId": "A"}]},
+    {"id": 3, "title": "Probe success", "type": "stat", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 6, "w": 6, "x": 12, "y": 0}, "targets": [{"expr": "min(probe_success)", "refId": "A"}]},
+    {"id": 4, "title": "etcd has leader", "type": "stat", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 6, "w": 6, "x": 18, "y": 0}, "targets": [{"expr": "min(etcd_server_has_leader)", "refId": "A"}]},
+    {"id": 5, "title": "Node CPU busy %", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6}, "targets": [{"expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)", "refId": "A"}]},
+    {"id": 6, "title": "BMC power (W)", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 6}, "targets": [{"expr": "redfish_power_watts", "refId": "A"}]}
+  ]
+}

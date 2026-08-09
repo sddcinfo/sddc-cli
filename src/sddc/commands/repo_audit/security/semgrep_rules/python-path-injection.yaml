@@ -1,0 +1,109 @@
+# Vendored, offline path-injection rules (CodeQL py/path-injection parity).
+# Pinned local snapshot - NO p/... registry configs, so the SAST tier stays
+# deterministic and air-gapped. Sources model FastAPI/Starlette remote input
+# (route-handler parameters + the request object); sinks are filesystem ops;
+# sanitizers are meeting-scribe's server_support.safe_paths helpers plus the
+# canonical resolve()+is_relative_to() containment check.
+rules:
+  - id: py-path-injection-request
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      User-controlled request value flows into a filesystem path without
+      traversal validation (CWE-22). Route it through
+      server_support.safe_paths or reject '..'/'/'/'\' before the file op.
+    metadata:
+      category: security
+      cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      owasp: "A01:2021 - Broken Access Control"
+      references:
+        - https://codeql.github.com/codeql-query-help/python/py-path-injection/
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query_params[...]
+              - pattern: $REQ.query_params.get(...)
+              - pattern: $REQ.path_params[...]
+              - pattern: $REQ.path_params.get(...)
+              - pattern: $REQ.headers[...]
+              - pattern: $REQ.headers.get(...)
+              - pattern: $REQ.cookies[...]
+              - pattern: $REQ.cookies.get(...)
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: _safe_meeting_dir(...)
+              - pattern: _safe_segment_path(...)
+              - pattern: safe_paths.$F(...)
+      # canonical containment: a resolved path checked against a trusted base
+      - pattern: $P.is_relative_to(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($SINK, ...)
+              - pattern: io.open($SINK, ...)
+              - pattern: Path($SINK)
+              - pattern: pathlib.Path($SINK)
+              - pattern: os.open($SINK, ...)
+              - pattern: os.path.join(..., $SINK, ...)
+              - pattern: os.remove($SINK)
+              - pattern: os.unlink($SINK)
+              - pattern: os.rename($SINK, ...)
+              - pattern: os.rename(..., $SINK)
+              - pattern: shutil.$F($SINK, ...)
+              - pattern: FileResponse($SINK, ...)
+              - pattern: starlette.responses.FileResponse($SINK, ...)
+              - pattern: send_file($SINK, ...)
+
+  - id: py-path-injection-route-param
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A FastAPI/Starlette route parameter flows into a filesystem path without
+      traversal validation (CWE-22). Pass it through server_support.safe_paths
+      (which rejects '..'/'/' and enforces is_relative_to) before the file op.
+    metadata:
+      category: security
+      cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      owasp: "A01:2021 - Broken Access Control"
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              @$ROUTER.$METHOD(...)
+              async def $HANDLER(..., $PARAM: str, ...):
+                  ...
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(get|post|put|delete|patch|head|options)$
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-inside: |
+              @$ROUTER.$METHOD(...)
+              def $HANDLER(..., $PARAM: str, ...):
+                  ...
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(get|post|put|delete|patch|head|options)$
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - patterns:
+          - pattern-either:
+              - pattern: _safe_meeting_dir(...)
+              - pattern: _safe_segment_path(...)
+              - pattern: safe_paths.$F(...)
+      - pattern: $P.is_relative_to(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($SINK, ...)
+              - pattern: Path($SINK)
+              - pattern: pathlib.Path($SINK)
+              - pattern: os.open($SINK, ...)
+              - pattern: os.path.join(..., $SINK, ...)
+              - pattern: os.remove($SINK)
+              - pattern: os.unlink($SINK)
+              - pattern: shutil.$F($SINK, ...)
+              - pattern: FileResponse($SINK, ...)
+              - pattern: send_file($SINK, ...)

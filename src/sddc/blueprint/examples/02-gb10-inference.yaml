@@ -1,0 +1,65 @@
+tosca_definitions_version: cloudify_dsl_1_3
+description: Single-node GB10 inference stack - vLLM + Qdrant + open-webui.
+
+imports:
+  - _imports.yaml
+
+topology_template:
+  inputs:
+    hostname:  { type: string }
+    ssh_user:  { type: string }
+    ssh_key:   { type: string }
+    domain:    { type: string, default: gb10.local }
+
+  node_templates:
+    hw:
+      type: sddc.nodes.hardware.GB10
+      properties:
+        bmc_address: { get_input: hostname }
+        ssh_user:    { get_input: ssh_user }
+        ssh_key:     { get_input: ssh_key }
+
+    host_os:
+      type: sddc.nodes.os.GB10HostOS
+      requirements:
+        - host: hw
+
+    cluster:
+      type: sddc.nodes.k8s.K3sCluster
+      properties:
+        single_node: true
+        host: { get_input: hostname }
+      requirements:
+        - host: host_os
+
+    tenant:
+      type: sddc.nodes.consumption.Tenant
+      properties:
+        name: ai-knowledge
+      requirements:
+        - host: cluster
+
+    scheduler:
+      type: sddc.nodes.consumption.GPUScheduler
+      properties:
+        cluster_ref: { get_input: hostname }
+        gpu_arch: blackwell-gb10
+        enable_time_slicing: true
+        enable_fractional: true
+        queues:
+          - { name: research, priority: 50 }
+      requirements:
+        - host: cluster
+
+    inference:
+      type: sddc.nodes.consumption.InferenceStack
+      properties:
+        domain: { get_input: domain }
+        tenant_namespace: ai-knowledge
+        llm_mode: external-endpoint
+        llm_endpoint_url: "http://host.k3s.internal:8010/v1"
+        gpu_partition_class: fractional
+      requirements:
+        - host: cluster
+        - tenant: tenant
+        - scheduler: scheduler

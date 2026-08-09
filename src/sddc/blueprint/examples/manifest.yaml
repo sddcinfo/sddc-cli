@@ -1,0 +1,11 @@
+# Hand-curated few-shot corpus for the local-Qwen authoring loop.
+# Every entry must `sddc blueprint validate` clean - CI gate.
+# Token counts approximate (estimated by the prompt builder for budgeting).
+- file: 01-talos-3node-linstor.yaml
+  intent: "3-node Talos cluster with LINSTOR storage on Supermicro"
+  tags: [talos, linstor, baseline, multinode]
+  tokens: 420
+- file: 02-gb10-inference.yaml
+  intent: "Single-node GB10 inference stack with vLLM and Qdrant"
+  tags: [gb10, k3s, inference, vllm, qdrant, gpu, single-node]
+  tokens: 380

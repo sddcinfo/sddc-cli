@@ -1,0 +1,147 @@
+---
+# Vendor-neutral DMTF Redfish operations against a Supermicro BMC
+# (or any Redfish 1.4+ endpoint). Dispatches on the `action` variable
+# set via run_data on the dell.nodes.ansible.Executor node.
+
+- name: Supermicro Redfish ops
+  hosts: localhost
+  gather_facts: false
+  vars:
+    baseuri: "{{ bmc_host }}:{{ bmc_port | default(443) }}"
+    username: "{{ bmc_username }}"
+    password: "{{ bmc_password }}"
+    validate_certs: "{{ redfish_validate_certs | default(false) }}"
+
+  tasks:
+
+    # ── informational reads ──────────────────────────────────────────
+
+    - name: get_systems (System inventory)
+      when: action == "get_systems"
+      community.general.redfish_info:
+        category: Systems
+        command: GetSystemInventory
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+      register: redfish_systems
+
+    - name: get_managers (BMC self info)
+      when: action == "get_managers"
+      community.general.redfish_info:
+        category: Manager
+        command: GetManagerAttributes
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+      register: redfish_managers
+
+    - name: get_chassis (chassis power + thermal)
+      when: action == "get_chassis"
+      community.general.redfish_info:
+        category: Chassis
+        command: GetChassisInventory
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+      register: redfish_chassis
+
+    # ── power state transitions ──────────────────────────────────────
+
+    - name: power on
+      when: action == "power_on"
+      community.general.redfish_command:
+        category: Systems
+        command: PowerOn
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+
+    - name: graceful power off
+      when: action == "power_off"
+      community.general.redfish_command:
+        category: Systems
+        command: PowerGracefulShutdown
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+
+    - name: force power off
+      when: action == "power_forceoff"
+      community.general.redfish_command:
+        category: Systems
+        command: PowerForceOff
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+
+    - name: force restart
+      when: action == "power_restart"
+      community.general.redfish_command:
+        category: Systems
+        command: PowerForceRestart
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+
+    - name: graceful restart
+      when: action == "graceful_restart"
+      community.general.redfish_command:
+        category: Systems
+        command: PowerGracefulRestart
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+
+    # ── boot device override (one-shot, next boot only) ──────────────
+
+    - name: set boot device to PXE next boot
+      when: action == "set_boot_dev_pxe"
+      community.general.redfish_command:
+        category: Systems
+        command: SetOneTimeBoot
+        bootdevice: Pxe
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+
+    - name: set boot device to HDD next boot
+      when: action == "set_boot_dev_hdd"
+      community.general.redfish_command:
+        category: Systems
+        command: SetOneTimeBoot
+        bootdevice: Hdd
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+
+    - name: set boot device to CD next boot
+      when: action == "set_boot_dev_cd"
+      community.general.redfish_command:
+        category: Systems
+        command: SetOneTimeBoot
+        bootdevice: Cd
+        baseuri: "{{ baseuri }}"
+        username: "{{ username }}"
+        password: "{{ password }}"
+        validate_certs: "{{ validate_certs }}"
+
+    # ── surface the captured facts as Cloudify runtime properties ───
+
+    - name: emit fact summary
+      ansible.builtin.debug:
+        msg:
+          action: "{{ action }}"
+          systems: "{{ redfish_systems.redfish_facts | default({}) }}"
+          managers: "{{ redfish_managers.redfish_facts | default({}) }}"
+          chassis: "{{ redfish_chassis.redfish_facts | default({}) }}"

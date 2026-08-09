@@ -1,0 +1,133 @@
+tosca_definitions_version: cloudify_dsl_1_3
+description: |
+  Production: reproduces the existing 4-hypervisor / 7-VM topology
+  declared in sddc-cli/config/cluster-config.json: 4 Supermicro nodes
+  hosting 3 control-plane Talos VMs + 4 worker Talos VMs, an external
+  LINSTOR controller container, vanilla K8s 1.36, and the existing
+  consumption stack.
+
+  Phase 1 status: VALIDATE + PLAN + IMPORT only against the production
+  fleet. NO `apply`. Production cutover is a separate gated ceremony
+  (see Phase 5 of the fleet cutover runbook).
+
+imports:
+  - _imports.yaml
+
+topology_template:
+  inputs:
+    domain:              { type: string, default: sddc.info }
+    talos_version:       { type: string, default: v1.13.0 }
+    kubernetes_version:  { type: string, default: v1.36.0 }
+    k8s_vip:             { type: string, default: 10.10.1.30 }
+    pod_subnet:          { type: string, default: 10.244.0.0/16 }
+    service_subnet:      { type: string, default: 10.96.0.0/12 }
+    metallb_pool:        { type: string, default: 10.10.1.50-10.10.1.79 }
+    bmc_credentials_ref: { type: string, default: redfish_default }
+    linstor_controller_url:
+      type: string
+      default: http://10.10.1.122:3370
+
+  node_templates:
+
+    fleet_node1:
+      type: sddc.nodes.hardware.Supermicro
+      properties:
+        bmc_address: 10.10.1.11
+        bmc_credentials_ref:
+          ref: { get_input: bmc_credentials_ref }
+          vendor_hint: supermicro
+
+    fleet_node2:
+      type: sddc.nodes.hardware.Supermicro
+      properties:
+        bmc_address: 10.10.1.12
+        bmc_credentials_ref:
+          ref: { get_input: bmc_credentials_ref }
+          vendor_hint: supermicro
+
+    fleet_node3:
+      type: sddc.nodes.hardware.Supermicro
+      properties:
+        bmc_address: 10.10.1.13
+        bmc_credentials_ref:
+          ref: { get_input: bmc_credentials_ref }
+          vendor_hint: supermicro
+
+    fleet_node4:
+      type: sddc.nodes.hardware.Supermicro
+      properties:
+        bmc_address: 10.10.1.14
+        bmc_credentials_ref:
+          ref: { get_input: bmc_credentials_ref }
+          vendor_hint: supermicro
+
+    incus_cluster:
+      type: sddc.nodes.os.IncusHost
+      properties:
+        cluster_name: sddc-cluster
+        management_subnet: 10.10.1.0/24
+        storage_subnet: 10.10.2.0/24
+      requirements:
+        - host: fleet_node1   # primary; cluster joins handled by plugin
+
+    linstor_pool:
+      type: sddc.nodes.storage.LinstorPool
+      properties:
+        pool_name: nvme-pool
+        replica_count: 2
+        zfs_pool: nvme
+        tier: replicated
+        controller_url: { get_input: linstor_controller_url }
+      requirements:
+        - host: incus_cluster
+
+    talos_cp:
+      type: sddc.nodes.os.TalosNode
+      properties:
+        role: controlplane
+        replicas: 3
+        cpu: 4
+        memory: 8GiB
+        disk: 32GiB
+        talos_version: { get_input: talos_version }
+        kubernetes_vip: { get_input: k8s_vip }
+      requirements:
+        - host: incus_cluster
+
+    talos_workers:
+      type: sddc.nodes.os.TalosNode
+      properties:
+        role: worker
+        replicas: 4
+        cpu: 6
+        memory: 16GiB
+        disk: 64GiB
+        talos_version: { get_input: talos_version }
+      requirements:
+        - host: incus_cluster
+
+    cluster:
+      type: sddc.nodes.k8s.TalosCluster
+      properties:
+        name: sddc-k8s
+        kubernetes_version: { get_input: kubernetes_version }
+        vip: { get_input: k8s_vip }
+        pod_subnet: { get_input: pod_subnet }
+        service_subnet: { get_input: service_subnet }
+        cni: cilium
+        talos_version: { get_input: talos_version }
+        metallb_pool: { get_input: metallb_pool }
+        addons:
+          - argocd
+          - ingress-nginx
+          - kube-prometheus-stack
+          - piraeus-operator
+      requirements:
+        - host: talos_cp
+
+  outputs:
+    domain:               { value: { get_input: domain } }
+    cluster_name:         { value: sddc-k8s }
+    kubernetes_version:   { value: { get_input: kubernetes_version } }
+    k8s_vip:              { value: { get_input: k8s_vip } }
+    linstor_pool_name:    { value: nvme-pool }

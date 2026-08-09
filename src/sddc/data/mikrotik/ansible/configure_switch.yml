@@ -1,0 +1,77 @@
+---
+- name: Configure MikroTik CRS305 Switch  
+  hosts: switches
+  gather_facts: false
+  vars:
+    target_storage_mtu: "{{ storage_mtu }}"
+    target_storage_l2mtu: "{{ storage_l2mtu }}"
+    target_mgmt_mtu: "{{ mgmt_mtu }}"
+    target_mgmt_l2mtu: "{{ mgmt_l2mtu }}"
+    
+  tasks:
+    - name: Get system information
+      community.routeros.command:
+        commands:
+          - /system identity print
+          - /system resource print
+      register: system_info
+      
+    - name: Display system information
+      debug:
+        msg: "{{ system_info.stdout_lines }}"
+    
+    - name: Configure system identity (if needed)
+      community.routeros.command:
+        commands:
+          - /system identity set name=switch10g
+      when: switch_model is defined
+      
+    - name: Configure jumbo frames on all SFP+ interfaces
+      community.routeros.command:
+        commands:
+          - /interface set sfp-sfpplus1 mtu={{ target_storage_mtu }} l2mtu={{ target_storage_l2mtu }}
+          - /interface set sfp-sfpplus2 mtu={{ target_storage_mtu }} l2mtu={{ target_storage_l2mtu }}
+          - /interface set sfp-sfpplus3 mtu={{ target_storage_mtu }} l2mtu={{ target_storage_l2mtu }}
+          - /interface set sfp-sfpplus4 mtu={{ target_storage_mtu }} l2mtu={{ target_storage_l2mtu }}
+      
+    - name: Configure standard MTU on management interface
+      community.routeros.command:
+        commands:
+          - /interface set ether1 mtu={{ target_mgmt_mtu }} l2mtu={{ target_mgmt_l2mtu }}
+      
+    - name: Set interface descriptions based on environment variables
+      community.routeros.command:
+        commands:
+          - /interface set sfp-sfpplus1 comment="Node1 Storage ({{ target_storage_mtu }}MTU)"
+          - /interface set sfp-sfpplus2 comment="Node2 Storage ({{ target_storage_mtu }}MTU)"
+          - /interface set sfp-sfpplus3 comment="Node3 Storage ({{ target_storage_mtu }}MTU)"
+          - /interface set sfp-sfpplus4 comment="Node4 Storage ({{ target_storage_mtu }}MTU)"
+          - /interface set ether1 comment="Management Network ({{ target_mgmt_mtu }}MTU)"
+      
+    - name: Verify MTU configuration
+      community.routeros.command:
+        commands:
+          - /interface print where name~"sfp-sfpplus" detail
+      register: mtu_config
+      
+    - name: Display MTU configuration
+      debug:
+        msg: "{{ mtu_config.stdout_lines }}"
+          
+    - name: Get final interface configuration
+      community.routeros.command:
+        commands:
+          - /interface print detail
+      register: interface_config
+      
+    - name: Display final configuration
+      debug:
+        msg: "{{ interface_config.stdout_lines }}"
+        
+    - name: Configuration summary
+      debug:
+        msg: |
+          Configuration Applied:
+          - Storage Interfaces (SFP+): MTU {{ target_storage_mtu }}, L2MTU {{ target_storage_l2mtu }}
+          - Management Interface (ether1): MTU {{ target_mgmt_mtu }}, L2MTU {{ target_mgmt_l2mtu }}
+          - Networks: Management {{ management_network }}, Storage {{ storage_network }}

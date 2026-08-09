@@ -1,0 +1,14 @@
+{
+  "uid": "sddc-storage",
+  "title": "SDDC Storage (Linstor/DRBD)",
+  "tags": ["sddc"],
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {"from": "now-6h", "to": "now"},
+  "templating": {"list": []},
+  "panels": [
+    {"id": 1, "title": "Linstor controller up", "type": "stat", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 6, "w": 6, "x": 0, "y": 0}, "targets": [{"expr": "up{job=\"linstor-controller\"}", "refId": "A"}]},
+    {"id": 2, "title": "Resources not UpToDate", "type": "stat", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 6, "w": 6, "x": 6, "y": 0}, "targets": [{"expr": "count(linstor_resource_state{state!=\"UpToDate\"} > 0) or vector(0)", "refId": "A"}]},
+    {"id": 3, "title": "nvme-pool free %", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 24, "x": 0, "y": 6}, "targets": [{"expr": "100 * linstor_storage_pool_free_capacity_bytes / linstor_storage_pool_total_capacity_bytes", "legendFormat": "{{node}}", "refId": "A"}]}
+  ]
+}

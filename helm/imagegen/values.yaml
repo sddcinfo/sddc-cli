@@ -1,0 +1,77 @@
+# imagegen Helm chart - production defaults for k3s on the GB10.
+#
+# Runs ComfyUI GPU-exclusively: the coding vLLM and meeting-scribe are scaled to
+# 0 by `autosre dedicated imagegen-up` before this pod is scaled above zero, so
+# ComfyUI gets the whole 128 GB unified memory. The pod is deployed at replicas 0
+# and toggled to 1 by `sddc imagegen up`; the GPU is a single device, so two GPU
+# pods must never overlap (strategy: Recreate + podAntiAffinity).
+#
+# (SwarmUI was the original intent, but there is no prebuilt SwarmUI image and
+# its .NET runtime self-install on arm64 is high-risk; ComfyUI is the same
+# diffusion engine SwarmUI wraps. Template/service files keep the swarmui name.)
+
+image:
+  # ComfyUI on the vLLM image's SM121-proven torch, built on-box with buildah
+  # (images/imagegen/Dockerfile) and imported into k3s containerd. pullPolicy
+  # Never because it lives in containerd, not a registry. Rebuild + re-import
+  # with: sudo buildah bud -t localhost/imagegen-comfyui:gb10 images/imagegen/
+  repository: localhost/imagegen-comfyui
+  # Prefer a digest pin (immutable); falls back to tag when digest is empty.
+  digest: ""
+  tag: "gb10"
+  pullPolicy: Never
+
+# ComfyUI's model-path map, mounted over the copy baked into the image so a new
+# category is a values edit and a pod roll, not a 28 GB rebuild. Every category
+# points at /models, which ComfyUI scans recursively, so the Comfy-Org
+# split_files/ layout is discovered as-is. A file showing up under several
+# categories is harmless: the workflow names the one it wants.
+extraModelPaths: |
+  comfyui:
+    base_path: /models
+    is_default: true
+    checkpoints: .
+    diffusion_models: .
+    text_encoders: .
+    clip: .
+    vae: .
+    loras: .
+    upscale_models: .
+    model_patches: .
+
+# Deployed dormant; `sddc imagegen up` scales this to 1 after the GPU is vacated.
+replicaCount: 0
+
+# The pod runs as the operator uid so the hostPath model/output dirs are
+# writable. `sddc k3s deploy --stack imagegen` overrides these with the live uid
+# (a fresh delladmin box has a dynamic uid, not 1000).
+runAsUser: 1000
+runAsGroup: 1000
+fsGroup: 1000
+
+swarmui:
+  port: 7801
+
+service:
+  # ClusterIP only: SwarmUI ships a noauth admin surface, so it must NOT be on a
+  # LAN NodePort. Reach the UI via SSH tunnel / `kubectl port-forward`. If LAN
+  # access is later wanted, front it with an auth/TLS proxy (dropbox pattern).
+  type: ClusterIP
+  port: 7801
+  nodePort: ""
+
+# Absolute paths on the k3s node. models holds the SwarmUI model tree (populated
+# by `sddc imagegen models pull`); output holds generated images.
+modelsHostPath: /data/imagegen/models
+outputHostPath: /data/imagegen/output
+
+# Shared memory for the torch/diffusers dataloaders + tiled upscaling.
+shmSize: 8Gi
+
+resources:
+  limits:
+    cpu: "16"
+    memory: "110Gi"
+  requests:
+    cpu: "2"
+    memory: "8Gi"

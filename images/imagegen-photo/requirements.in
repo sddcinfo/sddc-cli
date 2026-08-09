@@ -1,0 +1,54 @@
+# Concatenation of ComfyUI + custom node requirements.txt, each fetched at its
+# pinned commit SHA and torch-stripped (torch/torchvision/torchaudio removed:
+# the vLLM base image ships the proven SM121 build; see the Dockerfile).
+#
+# ComfyUI @ f3a36e74844893f32f77f22d249d08862805d8f4
+comfyui-frontend-package==1.45.20
+comfyui-workflow-templates==0.11.6
+comfyui-embedded-docs==0.5.7
+torchsde
+numpy>=1.25.0
+einops
+transformers>=4.50.3
+tokenizers>=0.13.3
+sentencepiece
+safetensors>=0.4.2
+aiohttp>=3.11.8
+yarl>=1.18.0
+pyyaml
+Pillow
+scipy
+tqdm
+psutil
+alembic
+SQLAlchemy>=2.0.0
+filelock
+av>=16.0.0
+comfy-kitchen==0.2.18
+comfy-aimdo==0.4.10
+requests
+simpleeval>=1.0.0
+blake3
+kornia>=0.7.1
+spandrel
+pydantic~=2.0
+pydantic-settings~=2.0
+PyOpenGL>=3.1.8
+comfy-angle
+
+# kijai/ComfyUI-SUPIR @ 99d49e912c905ce1aaf7d15898f550b40fb3e6cc
+open-clip-torch>=2.24.0
+pytorch-lightning>=2.5.5
+omegaconf
+accelerate
+
+# ttulttul/ComfyUI-FlowMatching-Upscaler @ 028e51e2a699f546f4b991c2c050f989562f1dfd
+# (numpy, einops, aiohttp already listed above from ComfyUI)
+
+# wildminder/ComfyUI-DyPE @ 3fd9149567334b185d81896a744fb04a63169af9
+# requirements.txt was torch-only; nothing left after stripping.
+
+# ssitu/ComfyUI_UltimateSDUpscale @ a5547db9e1d07d3318bb21e9e9c474f4c1e9c8df
+# has no requirements.txt (confirmed via raw.githubusercontent.com 404), and
+# its pinned git submodule (Coyote-A/ultimate-upscale-for-automatic1111 @
+# 2322caa480535b1011a1f9c18126d85ea444f146) has none either. Nothing to add.

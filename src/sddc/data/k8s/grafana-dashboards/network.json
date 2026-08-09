@@ -1,0 +1,15 @@
+{
+  "uid": "sddc-network",
+  "title": "SDDC Network (Switch/Cilium/MetalLB)",
+  "tags": ["sddc"],
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {"from": "now-6h", "to": "now"},
+  "templating": {"list": []},
+  "panels": [
+    {"id": 1, "title": "Switch port in (bps)", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "targets": [{"expr": "rate(ifHCInOctets[5m]) * 8", "legendFormat": "{{ifName}}", "refId": "A"}]},
+    {"id": 2, "title": "Switch port out (bps)", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "targets": [{"expr": "rate(ifHCOutOctets[5m]) * 8", "legendFormat": "{{ifName}}", "refId": "A"}]},
+    {"id": 3, "title": "Hubble drops", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "sum by (reason) (rate(hubble_drop_total[5m]))", "refId": "A"}]},
+    {"id": 4, "title": "MetalLB addresses in use", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "metallb_allocator_addresses_in_use_total", "refId": "A"}]}
+  ]
+}

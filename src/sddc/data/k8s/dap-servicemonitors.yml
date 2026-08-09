@@ -1,0 +1,45 @@
+---
+# DAP / NEO component metrics (dap-staging only). Labels follow the
+# DAP install chart conventions; namespaceSelector.any covers whichever
+# namespace Dell's installer lands the components in.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: dap-components
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchExpressions:
+    - key: app.kubernetes.io/part-of
+      operator: In
+      values: ["dell-automation-platform", "neo", "dap"]
+  endpoints:
+  - port: metrics
+    path: /metrics
+    interval: 60s
+    relabelings:
+    - sourceLabels: [__meta_kubernetes_namespace]
+      targetLabel: namespace
+---
+# NEO bundles VictoriaMetrics - federate its aggregated series.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: dap-victoriametrics
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchLabels:
+      app: victoria-metrics
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 60s

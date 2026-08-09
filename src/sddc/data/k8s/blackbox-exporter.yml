@@ -1,0 +1,111 @@
+---
+# blackbox-exporter - synthetic HTTPS+TLS / ICMP / DNS probes.
+# Scraped via the blackbox-* additionalScrapeConfigs in
+# kube-prometheus-stack.values.yml (target list is data-driven from
+# observability.probes). NET_RAW is required for the icmp module's raw
+# socket; the monitoring namespace is already privileged-PSA.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blackbox-exporter-config
+  namespace: monitoring
+data:
+  blackbox.yml: |
+    modules:
+      http_2xx_tls:
+        prober: http
+        timeout: 10s
+        http:
+          fail_if_not_ssl: true
+          tls_config:
+            insecure_skip_verify: true
+          valid_status_codes: []
+          preferred_ip_protocol: ip4
+      icmp:
+        prober: icmp
+        timeout: 5s
+        icmp:
+          preferred_ip_protocol: ip4
+      dns_udp:
+        prober: dns
+        timeout: 5s
+        dns:
+          query_name: sddc.info
+          query_type: A
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blackbox-exporter
+  namespace: monitoring
+  labels:
+    app: blackbox-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: blackbox-exporter
+  template:
+    metadata:
+      labels:
+        app: blackbox-exporter
+    spec:
+      containers:
+      - name: blackbox-exporter
+        image: quay.io/prometheus/blackbox-exporter:v0.25.0
+        args:
+        - --config.file=/etc/blackbox/blackbox.yml
+        ports:
+        - containerPort: 9115
+          name: http
+        securityContext:
+          capabilities:
+            add: ["NET_RAW"]
+        volumeMounts:
+        - name: config
+          mountPath: /etc/blackbox
+          readOnly: true
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+      volumes:
+      - name: config
+        configMap:
+          name: blackbox-exporter-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: blackbox-exporter
+  namespace: monitoring
+  labels:
+    app: blackbox-exporter
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9115
+    targetPort: 9115
+    name: http
+  selector:
+    app: blackbox-exporter
+---
+# Self-metrics (probe results are scraped via additionalScrapeConfigs).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: blackbox-exporter
+  namespace: monitoring
+  labels:
+    app: blackbox-exporter
+spec:
+  selector:
+    matchLabels:
+      app: blackbox-exporter
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 60s

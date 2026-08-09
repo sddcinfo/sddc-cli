@@ -1,0 +1,45 @@
+/* --- Responsive card grid ------------------------------------------------- */
+
+.nd-main {
+  /* Tuned to the operator's display (logged via the client-metrics beacon): a
+   * 5120x1440 ultrawide tiled into ~1708px thirds. 2560px (a half-screen tile)
+   * is the cap, so their window is used fully now and a widened window packs in
+   * more columns, without a maximized 32:9 stretching cards absurdly wide. */
+  max-width: 2560px;
+  display: grid;
+  /* A fixed 4-column base so cards land on clean fractions: a 50% card spans 2,
+   * a 25% card spans 1, a full-width card spans 4. Collapses to 2 columns, then
+   * 1, on narrower windows. */
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-lg);
+  /* Stretch each row's cards to a common height so a row reads as one clean
+   * band instead of ragged cards with white gaps under the short ones. */
+  align-items: stretch;
+  /* Backfill the holes a full-width card (k3s/network/provision) leaves in a
+   * row, so a short card packs up next to it instead of leaving dead space. */
+  grid-auto-flow: row dense;
+}
+
+/* #cards is a passthrough wrapper: its child <section>s become grid items of
+ * .nd-main directly, so native and skeleton cards share one grid. */
+#cards { display: contents; }
+
+/* The grid gap owns vertical spacing now; drop the stacked margin so rows are
+ * not double-spaced. Give the cards a little depth + a crisper header so the
+ * console reads as a polished dashboard rather than flat boxes. */
+.nd-main .settings-section {
+  margin-bottom: 0;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(20 20 30 / 4%), 0 2px 10px rgb(20 20 30 / 4%);
+  transition: box-shadow .15s ease, border-color .15s ease;
+}
+.nd-main .settings-section:hover {
+  box-shadow: 0 2px 4px rgb(20 20 30 / 5%), 0 8px 22px rgb(20 20 30 / 7%);
+  border-color: var(--color-border);
+}
+.nd-main .settings-section > h4,
+.nd-main .settings-section .provision-header h4 {
+  letter-spacing: .05em;
+  color: var(--color-text-secondary);
+}
+

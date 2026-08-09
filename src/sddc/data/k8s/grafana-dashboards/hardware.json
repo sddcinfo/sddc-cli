@@ -1,0 +1,14 @@
+{
+  "uid": "sddc-hardware",
+  "title": "SDDC Hardware (BMC/Redfish)",
+  "tags": ["sddc"],
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {"from": "now-12h", "to": "now"},
+  "templating": {"list": []},
+  "panels": [
+    {"id": 2, "title": "Temperatures (C)", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "targets": [{"expr": "redfish_temperature_celsius", "legendFormat": "{{node}} {{sensor}}", "refId": "A"}]},
+    {"id": 3, "title": "Fan RPM", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "redfish_fan_speed_rpm", "legendFormat": "{{node}} {{fan}}", "refId": "A"}]},
+    {"id": 4, "title": "Drive media life left %", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "redfish_drive_predicted_media_life_left_percent", "legendFormat": "{{node}} {{drive}}", "refId": "A"}]}
+  ]
+}

@@ -1,0 +1,36 @@
+---
+# Bootstrap chain: a self-signed ClusterIssuer mints a self-signed CA,
+# and a CA ClusterIssuer (sddc-dap-ca) signs leaf certs (registry, etc.).
+# The CA's tls.crt is what Talos + the dap-runner are configured to trust.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-bootstrap
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: sddc-dap-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: sddc-dap-ca
+  secretName: sddc-dap-ca
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: selfsigned-bootstrap
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: sddc-dap-ca
+spec:
+  ca:
+    secretName: sddc-dap-ca

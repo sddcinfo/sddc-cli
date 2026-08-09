@@ -1,0 +1,101 @@
+---
+# In-cluster bootstrap image registry for the DAP install (Phase 3b).
+# Rendered by `sddc k8s deploy-registry`: ${REGISTRY_LB_IP} is replaced
+# with the cluster's MetalLB registry IP. TLS cert (registry-tls) is
+# issued by cert-manager; htpasswd secret (registry-htpasswd) is created
+# by the deploy command. HA model: single writer (registry:2 is
+# single-writer); the Pod reschedules on node loss and the Linstor CSI
+# promotes a replica on the new node, then MetalLB re-announces the IP.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bootstrap-registry
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: registry-data
+  namespace: bootstrap-registry
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: linstor-replicated
+  resources:
+    requests:
+      storage: 200Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: registry
+  namespace: bootstrap-registry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: registry
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: registry
+    spec:
+      containers:
+        - name: registry
+          image: registry:2.8.3
+          ports:
+            - containerPort: 5000
+          env:
+            - {name: REGISTRY_HTTP_ADDR, value: "0.0.0.0:5000"}
+            - {name: REGISTRY_HTTP_TLS_CERTIFICATE, value: /certs/tls.crt}
+            - {name: REGISTRY_HTTP_TLS_KEY, value: /certs/tls.key}
+            - {name: REGISTRY_AUTH, value: htpasswd}
+            - {name: REGISTRY_AUTH_HTPASSWD_REALM, value: Registry}
+            - {name: REGISTRY_AUTH_HTPASSWD_PATH, value: /auth/htpasswd}
+            - {name: REGISTRY_STORAGE_DELETE_ENABLED, value: "true"}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/registry}
+            - {name: certs, mountPath: /certs, readOnly: true}
+            - {name: htpasswd, mountPath: /auth, readOnly: true}
+          # TCP probe, not httpGet /v2/: with htpasswd auth enabled the
+          # registry returns 401 on /v2/ without credentials, which
+          # Kubernetes treats as a failed httpGet probe → pod never
+          # Ready. The registry is "ready" once it accepts TLS on :5000;
+          # auth/push is validated by the Phase-3c canary, not here.
+          readinessProbe:
+            tcpSocket:
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 5000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {cpu: "2", memory: 4Gi}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: registry-data
+        - name: certs
+          secret:
+            secretName: registry-tls
+        - name: htpasswd
+          secret:
+            secretName: registry-htpasswd
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: registry
+  namespace: bootstrap-registry
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: "${REGISTRY_LB_IP}"
+spec:
+  type: LoadBalancer
+  selector:
+    app: registry
+  ports:
+    - {port: 443, targetPort: 5000, protocol: TCP}

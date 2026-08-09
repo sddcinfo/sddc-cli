@@ -1,0 +1,91 @@
+#cloud-config
+# ── Security posture: dev/lab DEMO account (intentional) ────────────────
+# `delladmin` carries blanket NOPASSWD: ALL by design. This is the operator's
+# own GB10 in their test lab. Customer-safe builds (different identity,
+# ephemeral key, one-shot privileged helper) are a separate plan, NOT in scope.
+# Do NOT ship this image to a customer.
+# ────────────────────────────────────────────────────────────────────────
+#
+# Where this runs: cloud-init reads this from /var/lib/cloud/seed/nocloud/ on
+# the FIRST BOOT of the installed system. Dell's /cdrom/oemdata/oem-iso-cfg.sh
+# copies it there during install, triggered by the `oem-iso-cfg` kernel cmdline
+# arg that grub.cfg adds to the DGX-Spark install menuentry.
+#
+# Why this skips the DGX Spark OOBE wizard: per NVIDIA's "DGX Spark Custom
+# Installation with Cloud-Init" (Table 1), when a `users:` section IS present
+# in this seed user-data, the OOBE wizard is suppressed and cloud-init creates
+# our user instead. THIS rides alongside Dell's own autoinstall (which still
+# installs the full DGX userspace) - we do NOT strip Dell packages.
+#
+# Builder substitutions (sddc gb10 serve up -> _build_customized_iso). NOTE:
+# names are written WITHOUT the dollar-brace wrapper here on purpose - the
+# builder does a literal replace, so spelling the real tokens in this comment
+# would inject their (multi-line) values into the comment and break the YAML.
+# SSH_KEYS inline YAML list of mgmt pubkeys
+# HOSTNAME target hostname
+# WRITE_FILES b64 write_files entries for oem-set-identity.sh,
+# sddc-cli-bootstrap.sh, sddc-onboard.service
+# The provisioning server URL is NOT baked here - oem-iso-cfg.sh resolves it at
+# install time from the boot cmdline (url=, set by grub's ${net_default_server})
+# and persists it to /etc/sddc-provisioning-server, which the bootstrap + onboard
+# units read. So one ISO works at any serving IP.
+
+# Dell's autoinstall lays down the LVM layout it wants - don't fight it.
+growpart:
+  mode: 'off'
+resize_rootfs: false
+
+no_ssh_fingerprints: true
+# Enable password SSH (the delladmin PIN password is the documented credential);
+# oem-set-identity.sh also drops a matching sshd_config.d override.
+ssh_pwauth: true
+disable_root: true
+
+# CRITICAL: this `users:` section is the OOBE-skip signal per NVIDIA Table 1.
+# Removing it would re-enable DGX Spark's first-boot OOBE wizard.
+# lock_passwd:false so oem-set-identity.sh's chpasswd can set a usable password.
+users:
+  - name: delladmin
+    # audio/video/render/plugdev/dialout: the operator's user-session PipeWire
+    # (linger, no seat) needs group access to /dev/snd etc. - without `audio`,
+    # wireplumber can't open the USB speakerphone (SL525) and the mic/speaker
+    # never appear. Matches `sddc gb10 ensure-delladmin` _OPERATOR_GROUPS.
+    groups: [sudo, adm, audio, video, render, plugdev, dialout]
+    shell: /bin/bash
+    lock_passwd: false
+    sudo: 'ALL=(ALL) NOPASSWD:ALL'
+    ssh_authorized_keys: ${SSH_KEYS}
+
+write_files:
+  - path: /etc/sudoers.d/delladmin
+    permissions: '0440'
+    content: |
+      delladmin ALL=(ALL) NOPASSWD: ALL
+  - path: /etc/sddc-oem-install
+    permissions: '0644'
+    content: |
+      sddc oem-seed install (delladmin, lab/demo posture)
+      hostname: ${HOSTNAME}
+      provisioning: resolved at install from the boot cmdline -> /etc/sddc-provisioning-server
+${WRITE_FILES}
+
+runcmd:
+  # Belt-and-suspenders SSH enable (ssh.socket is enabled by default on DGX OS,
+  # but be explicit so a different base still ends up reachable).
+  - [ systemctl, unmask, ssh.service, ssh.socket ]
+  - [ systemctl, enable, --now, ssh.socket ]
+  - [ systemctl, enable, --now, ssh.service ]
+  - [ sh, -c, 'hostnamectl set-hostname ${HOSTNAME} || true' ]
+  # Device identity: PIN password + service-tag cache + sshd password override.
+  - [ bash, /usr/local/sbin/oem-set-identity.sh ]
+  # Bootstrap sddc-cli (python3.14 via mise + offline wheelhouse). Synchronous
+  # (~2-3 min) - acceptable; it is NOT the long onboard.
+  - [ bash, /usr/local/sbin/sddc-cli-bootstrap.sh ]
+  # Run the ~75 min onboard on THIS boot: enable (idempotent; sentinel guards
+  # re-run) AND start --no-block so systemd runs it async without blocking
+  # cloud-init. `enable` alone would only schedule it for the NEXT boot.
+  - [ systemctl, daemon-reload ]
+  - [ systemctl, enable, sddc-onboard.service ]
+  - [ systemctl, start, --no-block, sddc-onboard.service ]
+  - [ sh, -c, 'echo "OEM seed firstboot done at $(date -Iseconds)" >> /var/log/sddc-firstboot.log' ]
+  - [ sh, -c, 'echo done > /run/sddc-firstboot.ready' ]

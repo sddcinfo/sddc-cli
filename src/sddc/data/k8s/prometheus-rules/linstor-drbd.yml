@@ -1,0 +1,32 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sddc-linstor-drbd-rules
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+  - name: sddc-linstor-drbd
+    rules:
+    - alert: LinstorControllerDown
+      expr: up{job="linstor-controller"} == 0
+      for: 15m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Linstor controller scrape down (storage control plane)"
+    - alert: DRBDResourceNotUpToDate
+      expr: linstor_resource_state{state!="UpToDate"} > 0
+      for: 20m
+      labels:
+        severity: warning
+      annotations:
+        summary: "DRBD resource {{ $labels.resource }} not UpToDate ({{ $labels.state }})"
+    - alert: LinstorStoragePoolLow
+      expr: (linstor_storage_pool_free_capacity_bytes / linstor_storage_pool_total_capacity_bytes) < 0.1
+      for: 30m
+      labels:
+        severity: critical
+      annotations:
+        summary: "nvme-pool <10% free on {{ $labels.node }}"

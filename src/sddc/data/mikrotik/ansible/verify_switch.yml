@@ -1,0 +1,207 @@
+---
+- name: Verify MikroTik CRS305 Switch Configuration
+  hosts: switches
+  gather_facts: false
+  vars:
+    ansible_host: "{{ lookup('env', 'MIKROTIK_HOST') | default('10.10.1.3') }}"
+    ansible_user: "{{ lookup('env', 'MIKROTIK_USERNAME') | default('admin') }}"
+    ansible_password: "{{ lookup('env', 'MIKROTIK_PASSWORD') }}"
+    ansible_port: "{{ lookup('env', 'MIKROTIK_SSH_PORT') | default('22') | int }}"
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+    
+    # Network Configuration from environment
+    management_network: "{{ lookup('env', 'MANAGEMENT_NETWORK') | default('10.10.1.0/24') }}"
+    storage_network: "{{ lookup('env', 'STORAGE_NETWORK') | default('10.10.2.0/24') }}"
+    switch_ip: "{{ lookup('env', 'SWITCH_IP') | default('10.10.1.3/24') }}"
+    switch_gateway: "{{ lookup('env', 'SWITCH_GATEWAY') | default('10.10.1.1') }}"
+    dns_server: "{{ lookup('env', 'DNS_SERVER') | default('10.10.1.1') }}"
+    
+    # MTU Configuration from environment
+    expected_storage_mtu: "{{ lookup('env', 'STORAGE_MTU') | default('9000') }}"
+    expected_storage_l2mtu: "{{ lookup('env', 'STORAGE_L2MTU') | default('9100') }}"
+    expected_mgmt_mtu: "{{ lookup('env', 'MGMT_MTU') | default('1500') }}"
+    expected_mgmt_l2mtu: "{{ lookup('env', 'MGMT_L2MTU') | default('1500') }}"
+    
+    # System Configuration from environment
+    switch_identity: "{{ lookup('env', 'SWITCH_IDENTITY') | default('switch10g') }}"
+    switch_timezone: "{{ lookup('env', 'SWITCH_TIMEZONE') | default('Asia/Tokyo') }}"
+    
+    # NTP Configuration from environment  
+    ntp_enabled: "{{ lookup('env', 'NTP_ENABLED') | default('true') }}"
+    ntp_server: "{{ lookup('env', 'NTP_SERVER') | default('time.cloudflare.com') }}"
+    
+  tasks:
+    - name: Get system information
+      community.routeros.command:
+        commands:
+          - /system identity print
+          - /system resource print
+          - /system routerboard print
+      register: system_info
+      
+    - name: Display system information
+      debug:
+        msg: |
+          System Information:
+          {{ system_info.stdout_lines | join('\n') }}
+    
+    - name: Get network configuration
+      community.routeros.command:
+        commands:
+          - /ip address print
+          - /ip route print where dst-address="0.0.0.0/0"
+          - /ip dns print
+      register: network_config
+      
+    - name: Display network configuration
+      debug:
+        msg: |
+          Network Configuration:
+          Expected IP: {{ switch_ip }}
+          Expected Gateway: {{ switch_gateway }}  
+          Expected DNS: {{ dns_server }}
+          
+          Current Configuration:
+          {{ network_config.stdout_lines | join('\n') }}
+
+    - name: Get NTP configuration
+      community.routeros.command:
+        commands:
+          - /system ntp client print
+          - /system ntp client servers print
+      register: ntp_config
+      
+    - name: Display NTP configuration
+      debug:
+        msg: |
+          NTP Configuration:
+          Expected Server: {{ ntp_server }}
+          Expected Enabled: {{ ntp_enabled }}
+          
+          Current Configuration:
+          {{ ntp_config.stdout_lines | join('\n') }}
+
+    - name: Get system time configuration
+      community.routeros.command:
+        commands:
+          - /system clock print
+      register: time_config
+      
+    - name: Display time configuration
+      debug:
+        msg: |
+          Time Configuration:
+          Expected Timezone: {{ switch_timezone }}
+          
+          Current Configuration:
+          {{ time_config.stdout_lines | join('\n') }}
+
+    - name: Get service configuration
+      community.routeros.command:
+        commands:
+          - /ip service print
+      register: service_config
+      
+    - name: Display service configuration
+      debug:
+        msg: |
+          Service Configuration:
+          {{ service_config.stdout_lines | join('\n') }}
+
+    - name: Get bridge configuration
+      community.routeros.command:
+        commands:
+          - /interface bridge print
+      register: bridge_config
+      
+    - name: Display bridge configuration
+      debug:
+        msg: |
+          Bridge Configuration:
+          {{ bridge_config.stdout_lines | join('\n') }}
+
+    - name: Get interface lists configuration
+      community.routeros.command:
+        commands:
+          - /interface list print
+          - /interface list member print
+      register: interface_lists
+      
+    - name: Display interface lists
+      debug:
+        msg: |
+          Interface Lists Configuration:
+          {{ interface_lists.stdout_lines | join('\n') }}
+    
+    - name: Verify SFP+ interface MTU configuration
+      community.routeros.command:
+        commands:
+          - /interface print where name~"sfp-sfpplus"
+      register: sfp_interfaces
+      
+    - name: Display SFP+ interface verification
+      debug:
+        msg: |
+          SFP+ Interfaces (Storage Network):
+          Expected MTU: {{ expected_storage_mtu }}, L2MTU: {{ expected_storage_l2mtu }}
+          {{ sfp_interfaces.stdout_lines | join('\n') }}
+    
+    - name: Verify management interface MTU configuration
+      community.routeros.command:
+        commands:
+          - /interface print where name="ether1"
+      register: mgmt_interface
+      
+    - name: Display management interface verification  
+      debug:
+        msg: |
+          Management Interface (ether1):
+          Expected MTU: {{ expected_mgmt_mtu }}, L2MTU: {{ expected_mgmt_l2mtu }}
+          {{ mgmt_interface.stdout_lines | join('\n') }}
+    
+    - name: Get interface running status
+      community.routeros.command:
+        commands:
+          - /interface print terse
+      register: interface_status
+      
+    - name: Display interface status summary
+      debug:
+        msg: |
+          Interface Status Summary:
+          {{ interface_status.stdout_lines | join('\n') }}
+    
+    - name: Generate comprehensive configuration report
+      debug:
+        msg: |
+          
+          ========================================
+          MIKROTIK SWITCH CONFIGURATION REPORT
+          ========================================
+          Switch: {{ ansible_host }}
+          Model: {{ switch_model }}
+          Role: {{ switch_role }}
+          
+          Network Configuration:
+          - Management Network: {{ management_network }}
+          - Storage Network: {{ storage_network }}
+          - Switch IP: {{ switch_ip }}
+          - Gateway: {{ switch_gateway }}
+          - DNS Server: {{ dns_server }}
+          
+          MTU Configuration:
+          - Storage MTU: {{ expected_storage_mtu }}
+          - Storage L2MTU: {{ expected_storage_l2mtu }}  
+          - Management MTU: {{ expected_mgmt_mtu }}
+          - Management L2MTU: {{ expected_mgmt_l2mtu }}
+          
+          System Configuration:
+          - Identity: {{ switch_identity }}
+          - Timezone: {{ switch_timezone }}
+          
+          NTP Configuration:
+          - Enabled: {{ ntp_enabled }}
+          - Server: {{ ntp_server }}
+          
+          Verification completed: {{ ansible_date_time.iso8601 | default('now') }}
+          ========================================

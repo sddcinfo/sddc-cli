@@ -1,0 +1,88 @@
+#cloud-config
+# Ubuntu autoinstall (subiquity) answer for a fresh GB10 PXE-imaged from the
+# DGX OS 7 recovery ISO. Rendered per-MAC by the provision-api; fetched by
+# subiquity via `ds=nocloud-net;s=http://10.88.0.1/cloud-init/`.
+#
+# Identity: the delladmin account is the support/admin account. Its OS password
+# is set during install (late-commands → set-identity.sh) to
+# DellMeetingAdmin<pin>, where <pin> is derived from the Dell Service Tag with
+# the SAME formula meeting-scribe's appliance_pin() uses - so SSH and the web
+# UI share one credential, and the PIN is a hard function of the hardware.
+#
+# Storage NOTE: the GB10 is an NVMe-only DGX Spark. `layout: { name: lvm }`
+# lets subiquity select the largest disk. The exact storage stanza is the
+# piece Phase G validates on real hardware.
+#
+# OOBE bypass: per NVIDIA's "DGX Spark Custom Installation with Cloud-Init",
+# the presence of a `users:`/identity section suppresses the OOBE wizard.
+#
+# Jinja2 placeholders filled by provision-api per request:
+# {{ hostname }} e.g. gb10-pxe-a1b2c3
+# {{ ssh_authorized_keys }} YAML list of operator pubkeys
+# {{ provisioning_server }} e.g. http://10.88.0.1
+
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: Asia/Tokyo
+
+  identity:
+    hostname: "{{ hostname }}"
+    realname: "Dell Admin"
+    username: delladmin
+    # Placeholder locked hash; the real password is set by set-identity.sh in
+    # late-commands (DellMeetingAdmin<pin>, derived from the Service Tag).
+    password: "!"
+
+  ssh:
+    install-server: true
+    # Password auth is enabled by set-identity.sh's sshd drop-in; keys still work.
+    allow-pw: true
+    authorized-keys:
+{% for key in ssh_authorized_keys %}      - "{{ key }}"
+{% endfor %}
+
+  storage:
+    layout:
+      name: lvm
+
+  user-data:
+    disable_root: true
+    users:
+      - name: delladmin
+        groups: [sudo, adm]
+        shell: /bin/bash
+        # lock_passwd:false so chpasswd in set-identity.sh can set a usable pw.
+        lock_passwd: false
+        sudo: 'ALL=(ALL) NOPASSWD:ALL'
+        ssh_authorized_keys:
+{% for key in ssh_authorized_keys %}          - "{{ key }}"
+{% endfor %}
+    write_files:
+      - path: /etc/sudoers.d/delladmin
+        permissions: '0440'
+        content: |
+          delladmin ALL=(ALL) NOPASSWD: ALL
+
+  late-commands:
+    # Resolve the provisioning server dynamically - never baked. Prefer the boot
+    # cmdline's url= (set by grub's ${net_default_server}); fall back to the
+    # address that served this user-data ({{ provisioning_server }}, derived by
+    # provision-api from the request Host header). Persist it so the first-boot
+    # onboard reaches the same host. One install, any serving IP.
+    - |
+      # Inline retry: these run in subiquity late-commands, before any helper
+      # script exists, so a flaky link must not abort the install on first try.
+      retry(){ n=0; until "$@"; do n=$((n+1)); [ "$n" -ge 5 ] && return 1; echo "retry $n: $*" >&2; sleep $((n*3)); done; }
+      SERVER=$(sed -n 's#.*url=http://\([^/ ]*\).*#\1#p' /proc/cmdline | head -1)
+      SERVER="${SERVER:+http://$SERVER}"
+      SERVER="${SERVER:-{{ provisioning_server }}}"
+      printf '%s\n' "$SERVER" > /target/etc/sddc-provisioning-server
+      retry curl -fsSL "$SERVER/set-identity.sh" -o /root/set-identity.sh
+      bash /root/set-identity.sh /target
+      retry curl -fsSL "$SERVER/sddc-cli-bootstrap.sh" -o /target/root/sddc-cli-bootstrap.sh
+      retry curl -fsSL "$SERVER/onboard.service" -o /target/etc/systemd/system/sddc-onboard.service
+      curtin in-target --target=/target -- bash -c "SDDC_PROVISIONING_SERVER=$SERVER bash /root/sddc-cli-bootstrap.sh"
+      curtin in-target --target=/target -- systemctl enable sddc-onboard.service

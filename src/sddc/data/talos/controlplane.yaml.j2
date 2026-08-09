@@ -1,0 +1,117 @@
+version: v1alpha1
+debug: false
+persist: true
+machine:
+  type: controlplane
+  token: "{{ machine_token }}"
+  ca:
+    crt: "{{ machine_ca_crt }}"
+    key: "{{ machine_ca_key }}"
+  certSANs:
+    - "{{ ip }}"
+    - "{{ kubernetes_vip }}"
+  network:
+    hostname: "{{ hostname }}"
+    interfaces:
+      - deviceSelector:
+          busPath: "0*"
+        addresses:
+          - "{{ ip }}/24"
+        routes:
+          - network: "0.0.0.0/0"
+            gateway: "{{ gateway }}"
+        vip:
+          ip: "{{ kubernetes_vip }}"
+        dhcp: false
+    nameservers:
+      - "{{ dns }}"
+  kernel:
+    modules:
+      - name: drbd
+        parameters:
+          - "usermode_helper=disabled"
+      - name: drbd_transport_tcp
+  install:
+    disk: /dev/sda
+    wipe: true
+  kubelet:
+    extraArgs:
+      rotate-server-certificates: "true"
+  registries:
+    mirrors:
+      registry.k8s.io:
+        endpoints:
+          - "http://{{ gateway }}:5000"
+      quay.io:
+        endpoints:
+          - "http://{{ gateway }}:5000"
+      ghcr.io:
+        endpoints:
+          - "http://{{ gateway }}:5000"
+  time:
+    servers:
+      - time.google.com
+      - time.cloudflare.com
+      - "{{ gateway }}"
+cluster:
+  id: "{{ cluster_id }}"
+  secret: "{{ cluster_secret }}"
+  clusterName: "{{ cluster_name }}"
+  controlPlane:
+    endpoint: "https://{{ kubernetes_vip }}:6443"
+  network:
+    cni:
+      name: none
+    podSubnets:
+      - "{{ pod_subnet }}"
+    serviceSubnets:
+      - "{{ service_subnet }}"
+    dnsDomain: cluster.local
+  token: "{{ cluster_token }}"
+  secretboxEncryptionSecret: "{{ secretbox_encryption_secret }}"
+  ca:
+    crt: "{{ cluster_ca_crt }}"
+    key: "{{ cluster_ca_key }}"
+  aggregatorCA:
+    crt: "{{ aggregator_ca_crt }}"
+    key: "{{ aggregator_ca_key }}"
+  serviceAccount:
+    key: "{{ service_account_key }}"
+  apiServer:
+    certSANs:
+      - "{{ kubernetes_vip }}"
+    admissionControl:
+      - name: PodSecurity
+        configuration:
+          apiVersion: pod-security.admission.config.k8s.io/v1alpha1
+          kind: PodSecurityConfiguration
+          defaults:
+            enforce: "baseline"
+            enforce-version: "latest"
+            audit: "restricted"
+            audit-version: "latest"
+            warn: "restricted"
+            warn-version: "latest"
+          exemptions:
+            namespaces:
+              - kube-system
+              - piraeus-datastore
+              - cilium
+              - ingress-nginx
+              - metallb-system
+              - monitoring
+              - argocd
+  controllerManager:
+    extraArgs:
+      # Default Talos binds the secure metrics port to 127.0.0.1, so
+      # kube-prometheus-stack can't scrape kube-controller-manager.
+      bind-address: 0.0.0.0
+  scheduler:
+    extraArgs:
+      bind-address: 0.0.0.0
+  etcd:
+    ca:
+      crt: "{{ etcd_ca_crt }}"
+      key: "{{ etcd_ca_key }}"
+  proxy:
+    disabled: true

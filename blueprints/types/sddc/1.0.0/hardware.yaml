@@ -1,0 +1,88 @@
+# sddc.nodes.hardware.* - bare-metal lifecycle targets.
+# Implementation strings are LOGICAL (sddc-hardware.<vendor>.<op>); the
+# engine resolves them via sddc-cli/src/sddc/blueprint/bindings.yaml.
+
+node_types:
+
+  sddc.nodes.hardware.Hardware:
+    derived_from: tosca.nodes.Compute
+    description: |
+      Abstract bare-metal hardware target with BMC. Concrete vendors
+      (Supermicro/Dell/GB10) override.
+    properties:
+      bmc_address:
+        type: string
+        required: false
+      bmc_credentials_ref:
+        type: sddc.datatypes.BMCCreds
+        required: false
+      vendor:
+        type: string
+        required: false
+        constraints:
+          - valid_values: [supermicro, dell, gb10, generic]
+      service_tag:
+        type: string
+        required: false
+      nodes:
+        type: list
+        entry_schema: sddc.datatypes.NodeAddress
+        required: false
+
+  sddc.nodes.hardware.Supermicro:
+    derived_from: sddc.nodes.hardware.Hardware
+    description: |
+      Supermicro X12/X13/H12/H13. SUM CLI for BIOS/BMC config; Redfish
+      for power/sensors/virtual-media.
+    properties:
+      vendor:
+        type: string
+        default: supermicro
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-hardware.supermicro.create }
+        configure: { implementation: sddc-hardware.supermicro.configure }
+        start:     { implementation: sddc-hardware.supermicro.power_on }
+        delete:    { implementation: sddc-hardware.supermicro.delete }
+      Diagnostics:
+        backup:    { implementation: sddc-hardware.supermicro.backup }
+
+  sddc.nodes.hardware.Dell:
+    derived_from: sddc.nodes.hardware.Hardware
+    description: |
+      Dell PowerEdge with iDRAC9. Redfish-first; racadm SSH for the
+      few lifecycle ops Redfish doesn't expose. Parity to Supermicro.
+    properties:
+      vendor:
+        type: string
+        default: dell
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-hardware.dell.create }
+        configure: { implementation: sddc-hardware.dell.configure }
+        start:     { implementation: sddc-hardware.dell.power_on }
+        delete:    { implementation: sddc-hardware.dell.delete }
+      Diagnostics:
+        backup:    { implementation: sddc-hardware.dell.backup }
+
+  sddc.nodes.hardware.GB10:
+    derived_from: sddc.nodes.hardware.Hardware
+    description: |
+      NVIDIA GB10 (Tegra ARM64 + Blackwell). No BMC; SSH to the host OS.
+      Used for AI-Factory-in-a-box single-node deployments.
+    properties:
+      vendor:
+        type: string
+        default: gb10
+      ssh_user:
+        type: string
+        required: true
+      ssh_key:
+        type: string
+        required: true
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-hardware.gb10.create }
+        configure: { implementation: sddc-hardware.gb10.configure }
+        start:     { implementation: sddc-hardware.gb10.power_on }
+        delete:    { implementation: sddc-hardware.gb10.delete }

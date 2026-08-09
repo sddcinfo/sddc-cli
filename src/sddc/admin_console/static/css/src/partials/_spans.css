@@ -1,0 +1,43 @@
+/* --- Card priority + spans (one uniform grid) ----------------------------
+ * Every card is a grid item of the same 312px-column grid, so the short status
+ * cards are all one consistent width. The grid places items by `order` then DOM
+ * order. A few content-heavy cards span wider: the network card (lists tens of
+ * Wi-Fi networks) takes two columns, the cluster topology the full row, and the
+ * "provision a NEW box" admin card (wide event log) two columns at the bottom. */
+/* Explicit even rows on the 4-col grid (each row sums to 4, so no gaps):
+   row0  Mode panel (full: switcher | active-mode detail)
+   row1  Network 50% | Remote-support preview 50%
+   row2  Software 50% | ...
+   row3  K3S (full)
+   row4  Host firmware 50% | Provision 50%
+   last  Remote device management (admin) - full width, very bottom. */
+#gpu-card             { order: 0; grid-column: 1 / -1; }
+#wan-card             { order: 1; grid-column: span 2; }
+/* No-op preview of the customer box, so the admin can compare it against the
+   fleet table; the customer-box single-box view uses the same #remote-card. */
+#remote-client-card   { order: 4; grid-column: span 2; }
+#remote-card          { order: 5; grid-column: span 2; }   /* customer view: 50% box */
+#software-card        { order: 6; grid-column: span 2; }
+#k3s-card             { order: 10; grid-column: 1 / -1; }
+#host-card            { order: 20; grid-column: span 2; }
+#provision-card       { order: 21; grid-column: span 2; }
+#remote-card.is-admin { order: 90; grid-column: 1 / -1; }  /* admin table, very bottom */
+
+/* Collapse the 4-col grid on narrower windows. Cards that span 2 become full
+   width at 2 columns; the explicit 1 / -1 full-width cards stay full. The 4-col
+   density is desktop-only: an 11" tablet in landscape (~1194-1210px CSS) sits
+   just under here, so it gets the roomier 2-col layout instead of cramped 276px
+   columns. A 13" iPad (1366px) is wide enough to keep all four. */
+@media (max-width: 1280px) { .nd-main { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 680px) {
+  .nd-main { grid-template-columns: 1fr; }
+  /* Single column: every card occupies the one track, one per row. The base
+     `grid-column: span 2` declarations above MUST be reset here, or a 2-wide
+     span in a 1-track grid invents a phantom second column and shoves the cards
+     off the right edge (horizontal scroll / pinch-zoom-out on a phone). The
+     full-width `1 / -1` cards already collapse to the single track on their own;
+     these ID resets clear the `span 2` ones at matching specificity. */
+  #wan-card, #remote-client-card, #remote-card,
+  #software-card, #host-card, #provision-card { grid-column: auto; }
+}
+

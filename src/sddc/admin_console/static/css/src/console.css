@@ -1,0 +1,21 @@
+/* Admin-console layout, compiled by the pinned Tailwind v4 standalone CLI
+ * (scripts/build_css.py) to ../console.css, which the shell links AFTER the
+ * vendored admin.css.
+ *
+ * NO `@import "tailwindcss"`: this is a SUPPLEMENTARY override sheet, not a
+ * standalone Tailwind build. Pulling in the utility engine would inject a
+ * preflight reset that fights admin.css. Tailwind here is the bundler +
+ * minifier over these plain, token-driven partials; the cascade order
+ * (console.css second) is what lets these rules override admin.css.
+ *
+ * Every class the shell + native cards emit must be defined here or in
+ * admin.css (test_admin_console_static_classes.py unions both).
+ */
+
+@import "./partials/_grid.css";
+@import "./partials/_spans.css";
+@import "./partials/_mode-panel.css";
+@import "./partials/_topbar.css";
+@import "./partials/_rows.css";
+@import "./partials/_k3s.css";
+@import "./partials/_remote.css";

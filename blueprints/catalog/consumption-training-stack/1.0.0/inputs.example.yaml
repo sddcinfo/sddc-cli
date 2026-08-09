@@ -1,0 +1,11 @@
+# Standalone Training stack on an existing K8s cluster.
+
+cluster_name: sddc-k8s
+domain: apps.sddc.info
+tenant_namespace: ai-training
+storage_tier: linstor-replicated
+artifact_bucket: clearml-artifacts
+dataset_bucket: clearml-datasets
+enable_kubeflow: true
+default_queue: research
+agents_per_queue: 2

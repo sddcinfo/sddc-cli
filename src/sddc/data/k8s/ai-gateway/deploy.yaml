@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-gateway
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: ai-gateway
+  labels: { app: litellm }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: litellm }
+  strategy:
+    type: Recreate            # single hostPort:8010 cannot be double-bound during a rollout
+  template:
+    metadata:
+      labels: { app: litellm }
+    spec:
+      containers:
+        - name: litellm
+          image: ghcr.io/berriai/litellm:main-stable
+          imagePullPolicy: IfNotPresent
+          # Trust the internal CA for the Langfuse TLS endpoint: append it to the
+          # certifi bundle httpx actually reads, then hand off to litellm. The CA
+          # mount is optional (skipped when Langfuse uses a public cert).
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              CB="$(python -c 'import certifi; print(certifi.where())' 2>/dev/null)"
+              if [ -n "$CB" ] && [ -f /etc/ssl/langfuse/ca.pem ]; then
+                cat /etc/ssl/langfuse/ca.pem >> "$CB" 2>/dev/null \
+                  && echo "appended Langfuse CA to $CB" || echo "WARN: could not append CA to certifi ($CB)"
+                export SSL_CERT_FILE="$CB"
+              fi
+              exec litellm --config /etc/litellm/config.yaml --port 4000
+          ports:
+            - { name: http, containerPort: 4000, hostPort: 8010 }
+          env:
+            - { name: LITELLM_LOG, value: "INFO" }
+            # The config CM mounts at /etc/litellm, so context_guard.py is
+            # importable from there for litellm_settings.callbacks.
+            - { name: PYTHONPATH, value: /etc/litellm }
+            # vLLM service ROOT (the hook appends /v1/models and /tokenize itself).
+            - { name: AIGW_VLLM_URL, value: "http://autosre-vllm-local.autosre.svc:8010" }
+            - { name: REQUESTS_CA_BUNDLE, value: /etc/ssl/langfuse/ca.pem }
+            - name: LANGFUSE_PUBLIC_KEY
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: LANGFUSE_PUBLIC_KEY } }
+            - name: LANGFUSE_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: LANGFUSE_SECRET_KEY } }
+            - name: LANGFUSE_HOST
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: LANGFUSE_HOST } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/litellm, readOnly: true }
+            - { name: langfuse-ca, mountPath: /etc/ssl/langfuse, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /health/liveliness, port: 4000 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health/liveliness, port: 4000 }
+            initialDelaySeconds: 40
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: "2", memory: 2Gi }   # litellm spikes ~1.5Gi importing provider SDKs at boot
+      volumes:
+        - name: config
+          configMap: { name: litellm-config }
+        - name: langfuse-ca
+          configMap: { name: langfuse-ca, optional: true }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm
+  namespace: ai-gateway
+  labels: { app: litellm }
+spec:
+  type: ClusterIP
+  selector: { app: litellm }
+  ports:
+    - { name: http, port: 4000, targetPort: 4000 }

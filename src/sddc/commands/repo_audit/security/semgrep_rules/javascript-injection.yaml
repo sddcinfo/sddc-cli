@@ -1,0 +1,67 @@
+# Vendored, offline JS/TS rules for the astro/node repos (website, autoswe
+# journey-web) and the meeting-scribe admin frontend. Taint-mode XSS from real
+# DOM sources + child_process command injection + dynamic eval.
+rules:
+  - id: js-dom-xss-from-url
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A value derived from a URL / location / postMessage source flows into an
+      XSS sink (innerHTML / outerHTML / document.write) without sanitization
+      (CWE-79). Use textContent, or sanitize before assignment.
+    metadata:
+      category: security
+      cwe: "CWE-79: Cross-site Scripting"
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: location.hash
+              - pattern: location.search
+              - pattern: location.href
+              - pattern: document.URL
+              - pattern: document.documentURI
+              - pattern: window.name
+              - pattern: (new URLSearchParams(...)).get(...)
+              - pattern: $E.data
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: DOMPurify.sanitize(...)
+          - pattern: encodeURIComponent(...)
+          - pattern: $X.textContent
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.innerHTML = $SINK
+              - pattern: $EL.outerHTML = $SINK
+              - pattern: document.write($SINK)
+              - pattern: $EL.insertAdjacentHTML(..., $SINK)
+
+  - id: js-child-process-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      child_process exec/execSync with an interpolated command string (CWE-78).
+      Use execFile/spawn with an args array instead.
+    metadata:
+      category: security
+      cwe: "CWE-78: OS Command Injection"
+    patterns:
+      - pattern-either:
+          - pattern: exec(`...`, ...)
+          - pattern: execSync(`...`, ...)
+          - pattern: cp.exec(`...`, ...)
+          - pattern: cp.execSync(`...`, ...)
+
+  - id: js-dynamic-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Dynamic eval()/new Function() executes arbitrary code (CWE-95)."
+    metadata:
+      category: security
+      cwe: "CWE-95: Eval Injection"
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(...)
+      - pattern-not: eval("...")

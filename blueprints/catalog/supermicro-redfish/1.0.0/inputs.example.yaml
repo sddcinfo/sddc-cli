@@ -1,0 +1,26 @@
+# Example inputs for the supermicro-redfish blueprint.
+#
+# Deploy:
+# curl -ksS --resolve dap-orchestrator.sddc.info:443:10.10.1.80 \
+# -H "Cookie: session.id=$TOK" \
+# -F file=@inputs.example.yaml \
+# "https://dap-orchestrator.sddc.info/api/v3.1/deployments/<id>"
+#
+# Or via the Cloudify Console at https://dap-orchestrator.sddc.info/console
+# (the customer-org Bearer minted by `sddc dapo bootstrap-customer-admin-client`
+# is enough - paste it into a session.id cookie via the dev tools).
+
+bmc_host: "10.10.1.11"           # console-node1 BMC IPv4
+bmc_username: "admin"
+bmc_password: "REPLACE_WITH_REAL_PASSWORD"   # leave generic in the
+                                              # checked-in example;
+                                              # pass the real value
+                                              # at deploy time
+bmc_port: 443
+redfish_validate_certs: false
+
+# Default action on install. Change per deployment to drive ops:
+# get_systems / get_managers / get_chassis
+# power_on / power_off / power_forceoff / power_restart / graceful_restart
+# set_boot_dev_pxe / set_boot_dev_hdd / set_boot_dev_cd
+action: "get_systems"

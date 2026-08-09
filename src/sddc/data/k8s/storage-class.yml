@@ -1,0 +1,24 @@
+---
+# Default StorageClass using Linstor CSI. The placementCount value is
+# substituted per-cluster from `linstor.replica_count` in
+# cluster-config.json (lab-current=2 for prod replication, dap-staging=1
+# because the chart's bootstrap-registry + bitnami StatefulSets push
+# huge data through the slow DRBD-replicated path, and on this lab the
+# K8s worker nodes don't have local nvme-pool - diskful is always on
+# the mgmt nodes, so 2-replica means every write does network → mgmt →
+# DRBD sync → mgmt2 → ack). Codifies the earlier manual fix where the
+# bootstrap-registry PVC was created with placementCount=2 and the
+# 40GB EO loader push took ~2x longer than necessary.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: linstor-replicated
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: linstor.csi.linbit.com
+parameters:
+  linstor.csi.linbit.com/storagePool: "nvme-pool"
+  linstor.csi.linbit.com/placementCount: "__LINSTOR_PLACEMENT_COUNT__"
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer

@@ -1,0 +1,49 @@
+# sddc.datatypes.* - shared property schemas referenced from node_types.
+data_types:
+
+  sddc.datatypes.NodeAddress:
+    description: |
+      Identifies a single physical/virtual node by its management +
+      data-plane addresses.
+    properties:
+      hostname:    { type: string, required: true }
+      console_ip:  { type: string, required: false }   # BMC IP
+      os_ip:       { type: string, required: false }   # OS data IP
+      storage_ip:  { type: string, required: false }   # storage subnet IP
+      tier:
+        type: string
+        required: false
+        default: prod
+        constraints:
+          - valid_values: [lab, prod]
+
+  sddc.datatypes.BMCCreds:
+    description: |
+      Reference to a BMC credential entry in the age-encrypted store.
+      The actual username/password live in .credentials.env.age and are
+      never embedded in blueprints.
+    properties:
+      ref:         { type: string, required: true }   # creds key, e.g. "redfish_default"
+      vendor_hint: { type: string, required: false }  # supermicro|dell|generic
+
+  sddc.datatypes.GPUQueue:
+    description: |
+      KAI Scheduler queue definition consumed by sddc.nodes.consumption.GPUScheduler.
+    properties:
+      name:        { type: string,  required: true }
+      priority:    { type: integer, required: true }
+      guaranteed:  { type: float,   required: false, default: 0.0 }
+      over_quota:  { type: boolean, required: false, default: true }
+      parent:      { type: string,  required: false }  # for hierarchical queues
+
+  sddc.datatypes.NodeSpec:
+    description: |
+      Compute spec for a Talos / VM node template.
+    properties:
+      role:
+        type: string
+        constraints: [{valid_values: [controlplane, worker]}]
+      replicas:    { type: integer, required: false, default: 1 }
+      cpu:         { type: integer, required: false, default: 4 }
+      memory:      { type: string,  required: false, default: 8GiB }
+      disk:        { type: string,  required: false, default: 32GiB }

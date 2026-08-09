@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# sddcinfo commit checks: lint (ruff) + secret-scan (sddc precommit).
+#
+# Activated repo-wide via core.hooksPath = .githooks in .gitconfig.local
+# (which .envrc exports as GIT_CONFIG_GLOBAL). The same checks are mirrored
+# in CI by .github/workflows/ci.yml -- both call scripts/run_checks.py, so a
+# bypass here (`git commit --no-verify`) or a missing hook is still caught.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+exec python3 "${root}/scripts/run_checks.py" --stage commit

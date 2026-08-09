@@ -1,0 +1,62 @@
+# sddc.nodes.storage.* - storage layer above OS.
+
+node_types:
+
+  sddc.nodes.storage.LinstorPool:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      LINSTOR pool exposed to K8s via Piraeus CSI. External controller
+      runs in an Incus container; Talos worker nodes get DRBD via
+      system-extension. Tier classes (linstor-replicated /
+      linstor-fast-1r) are k8s StorageClass names mapped to placement
+      policies.
+    properties:
+      pool_name:           { type: string, default: nvme-pool }
+      replica_count:       { type: integer, default: 2 }
+      zfs_pool:            { type: string, default: nvme }
+      device_filter:       { type: string, required: false }
+      tier:
+        type: string
+        default: replicated
+        constraints:
+          - valid_values: [replicated, fast]
+      controller_url:
+        type: string
+        required: false
+        default: http://10.10.1.122:3370
+    requirements:
+      - host:
+          relationship: sddc.relationships.HostedOnNode
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-storage.linstor.create }
+        configure: { implementation: sddc-storage.linstor.configure }
+        start:     { implementation: sddc-storage.linstor.start }
+        delete:    { implementation: sddc-storage.linstor.delete }
+      Diagnostics:
+        backup:    { implementation: sddc-storage.linstor.backup }
+
+  sddc.nodes.storage.MinIOTenant:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      MinIO Operator-managed tenant. AGPL-3.0 - internal-use only by
+      default. Set alternate=seaweedfs at the consumption blueprint
+      input level to swap to the Apache 2.0 alternative.
+    properties:
+      buckets:
+        type: list
+        entry_schema: string
+      storage_class:    { type: string, default: linstor-replicated }
+      servers:          { type: integer, default: 1 }
+      drives_per_server: { type: integer, default: 1 }
+      pvc_size:         { type: string, default: 100Gi }
+    requirements:
+      - host:
+          relationship: sddc.relationships.HostedOnNode
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-storage.minio.create }
+        configure: { implementation: sddc-storage.minio.configure }
+        delete:    { implementation: sddc-storage.minio.delete }
+      Diagnostics:
+        backup:    { implementation: sddc-storage.minio.backup }

@@ -1,0 +1,134 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "imagegen.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "imagegen.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # ONE GPU on the GB10: SwarmUI's models claim most of the 128 GB, so two pods
+  # cannot coexist. Recreate terminates the old pod BEFORE starting the new one
+  # so a restart never collides on GPU memory (mirrors the vLLM deployment).
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "imagegen.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        # Roll the pod when the model-path map changes: ComfyUI reads it once at
+        # startup, so without this a values edit lands in the ConfigMap and the
+        # running process never sees it.
+        checksum/model-paths: {{ .Values.extraModelPaths | sha256sum }}
+      labels:
+        {{- include "imagegen.selectorLabels" . | nindent 8 }}
+    spec:
+      runtimeClassName: nvidia
+      securityContext:
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsGroup }}
+        fsGroup: {{ .Values.fsGroup }}
+      # Belt-and-suspenders with strategy: Recreate - forbid two imagegen pods on
+      # the same node so a stuck terminating pod keeps a new one Pending rather
+      # than OOMing on GPU memory.
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  {{- include "imagegen.selectorLabels" . | nindent 18 }}
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        # The model + output hostPaths (DirectoryOrCreate) land root:root, and
+        # fsGroup does NOT chown hostPath volumes - so the unprivileged SwarmUI
+        # process hits EACCES on a fresh appliance (especially a delladmin box
+        # whose uid != 1000). Provision + hand off as root.
+        - name: chown-data
+          image: "{{ include "imagegen.image" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsUser: 0
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              for D in /models /output; do
+                mkdir -p "$D"
+                chown -R {{ .Values.runAsUser }}:{{ .Values.fsGroup }} "$D"
+              done
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: output
+              mountPath: /output
+      containers:
+        - name: swarmui
+          image: "{{ include "imagegen.image" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.swarmui.port }}
+              name: http
+              protocol: TCP
+          env:
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "all"
+            - name: NVIDIA_DISABLE_REQUIRE
+              value: "1"
+            # The pod runs as the operator uid, which has no /etc/passwd entry in
+            # the image. Without $USER, Python's getpass.getuser() falls back to
+            # getpwuid() and raises KeyError, crashing torch's cache-dir init on
+            # import. Set USER (consumed before the pwd lookup) and a writable
+            # HOME so torch/HF/matplotlib caches land somewhere writable.
+            - name: USER
+              value: "comfyui"
+            - name: HOME
+              value: "/tmp"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: output
+              mountPath: /output
+            - name: shm
+              mountPath: /dev/shm
+            - name: model-paths
+              mountPath: /opt/ComfyUI/extra_model_paths.yaml
+              subPath: extra_model_paths.yaml
+          # SwarmUI installs/launches its ComfyUI backend on first start, which
+          # can take minutes, so the gates are generous.
+          readinessProbe:
+            httpGet:
+              path: /
+              port: {{ .Values.swarmui.port }}
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 40
+          livenessProbe:
+            httpGet:
+              path: /
+              port: {{ .Values.swarmui.port }}
+            initialDelaySeconds: 120
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 40
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: models
+          hostPath:
+            path: {{ .Values.modelsHostPath }}
+            type: DirectoryOrCreate
+        - name: output
+          hostPath:
+            path: {{ .Values.outputHostPath }}
+            type: DirectoryOrCreate
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.shmSize }}
+        - name: model-paths
+          configMap:
+            name: {{ include "imagegen.name" . }}-model-paths

@@ -1,0 +1,243 @@
+---
+# Incus Metrics Exporter - replaces proxmox-exporter
+# Scrapes Incus REST API for VM and container metrics
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: incus-monitoring
+---
+# Incus API credentials (TLS client cert as secret)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: incus-tls-credentials
+  namespace: incus-monitoring
+type: Opaque
+data: {}
+# NOTE: Populate with base64-encoded client.crt and client.key
+# kubectl create secret generic incus-tls-credentials \
+# --from-file=client.crt=$HOME/.config/incus/client.crt \
+# --from-file=client.key=$HOME/.config/incus/client.key \
+# -n incus-monitoring
+---
+# Incus metrics exporter script as ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: incus-exporter-script
+  namespace: incus-monitoring
+data:
+  exporter.py: |
+    #!/usr/bin/env python3
+    """Prometheus exporter for Incus cluster metrics with caching."""
+    import json
+    import os
+    import signal
+    import ssl
+    import sys
+    import time
+    from http.server import HTTPServer, BaseHTTPRequestHandler
+    from urllib import request
+
+    INCUS_NODES = [
+        "10.10.1.21", "10.10.1.22", "10.10.1.23", "10.10.1.24"
+    ]
+    CERT = "/etc/incus/client.crt"
+    KEY = "/etc/incus/client.key"
+    PORT = 9150
+    CACHE_TTL = 30  # seconds
+
+    _ssl_ctx = None
+    _cached_metrics = ""
+    _cache_time = 0
+
+    def get_ssl_context():
+        global _ssl_ctx
+        if _ssl_ctx is None:
+            _ssl_ctx = ssl.create_default_context()
+            _ssl_ctx.check_hostname = False
+            _ssl_ctx.verify_mode = ssl.CERT_NONE
+            _ssl_ctx.load_cert_chain(CERT, KEY)
+        return _ssl_ctx
+
+    def query_incus(node_ip, path):
+        url = f"https://{node_ip}:8443{path}"
+        req = request.Request(url, headers={"Content-Type": "application/json"})
+        try:
+            with request.urlopen(req, context=get_ssl_context(), timeout=5) as resp:
+                return json.loads(resp.read().decode())
+        except Exception:
+            return None
+
+    def collect_metrics():
+        lines = [
+            "# HELP incus_node_up Whether the Incus node API is reachable",
+            "# TYPE incus_node_up gauge",
+            "# HELP incus_cpu_total Total CPU threads on node",
+            "# TYPE incus_cpu_total gauge",
+            "# HELP incus_memory_total_bytes Total memory in bytes",
+            "# TYPE incus_memory_total_bytes gauge",
+            "# HELP incus_memory_used_bytes Used memory in bytes",
+            "# TYPE incus_memory_used_bytes gauge",
+            "# HELP incus_instance_running Whether instance is running",
+            "# TYPE incus_instance_running gauge",
+            "",
+        ]
+        for node_ip in INCUS_NODES:
+            info = query_incus(node_ip, "/1.0")
+            if not info:
+                lines.append(f'incus_node_up{{node="{node_ip}"}} 0')
+                continue
+            lines.append(f'incus_node_up{{node="{node_ip}"}} 1')
+
+            res = query_incus(node_ip, "/1.0/resources")
+            if res and "metadata" in res:
+                m = res["metadata"]
+                cpu = m.get("cpu", {})
+                mem = m.get("memory", {})
+                lines.append(f'incus_cpu_total{{node="{node_ip}"}} {cpu.get("total", 0)}')
+                lines.append(f'incus_memory_total_bytes{{node="{node_ip}"}} {mem.get("total", 0)}')
+                lines.append(f'incus_memory_used_bytes{{node="{node_ip}"}} {mem.get("used", 0)}')
+
+            instances = query_incus(node_ip, "/1.0/instances?recursion=1")
+            if instances and "metadata" in instances:
+                for inst in instances["metadata"]:
+                    name = inst.get("name", "unknown")
+                    status = inst.get("status", "unknown")
+                    inst_type = inst.get("type", "unknown")
+                    running = 1 if status == "Running" else 0
+                    lines.append(
+                        f'incus_instance_running{{node="{node_ip}",name="{name}",type="{inst_type}"}} {running}'
+                    )
+
+        lines.append(f"\nincus_collection_timestamp {int(time.time())}")
+        return "\n".join(lines) + "\n"
+
+    def get_metrics():
+        global _cached_metrics, _cache_time
+        now = time.time()
+        if now - _cache_time > CACHE_TTL:
+            _cached_metrics = collect_metrics()
+            _cache_time = now
+        return _cached_metrics
+
+    class MetricsHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/metrics":
+                body = get_metrics().encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif self.path in ("/", "/health", "/healthz"):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"OK\n")
+            else:
+                self.send_response(404)
+                self.end_headers()
+        def log_message(self, format, *args):
+            pass
+
+    if __name__ == "__main__":
+        server = HTTPServer(("0.0.0.0", PORT), MetricsHandler)
+        print(f"Incus exporter listening on :{PORT}")
+        signal.signal(signal.SIGTERM, lambda s, f: (server.shutdown(), sys.exit(0)))
+        server.serve_forever()
+---
+# Incus Exporter Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: incus-exporter
+  namespace: incus-monitoring
+  labels:
+    app: incus-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: incus-exporter
+  template:
+    metadata:
+      labels:
+        app: incus-exporter
+    spec:
+      containers:
+      - name: incus-exporter
+        image: python:3.14-slim
+        command: ["python3", "/scripts/exporter.py"]
+        ports:
+        - containerPort: 9150
+          name: metrics
+        volumeMounts:
+        - name: script
+          mountPath: /scripts
+          readOnly: true
+        - name: tls
+          mountPath: /etc/incus
+          readOnly: true
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 9150
+          initialDelaySeconds: 5
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 9150
+          initialDelaySeconds: 3
+          periodSeconds: 10
+      volumes:
+      - name: script
+        configMap:
+          name: incus-exporter-script
+      - name: tls
+        secret:
+          secretName: incus-tls-credentials
+---
+# Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: incus-exporter
+  namespace: incus-monitoring
+  labels:
+    app: incus-exporter
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9150
+    targetPort: 9150
+    protocol: TCP
+    name: metrics
+  selector:
+    app: incus-exporter
+---
+# ServiceMonitor for Prometheus discovery
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: incus-exporter
+  namespace: incus-monitoring
+  labels:
+    app: incus-exporter
+spec:
+  selector:
+    matchLabels:
+      app: incus-exporter
+  endpoints:
+  - port: metrics
+    path: /metrics
+    interval: 30s
+    scrapeTimeout: 10s

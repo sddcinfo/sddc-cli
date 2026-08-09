@@ -1,0 +1,15 @@
+{
+  "uid": "sddc-ingress",
+  "title": "SDDC Ingress / Mesh / PKI",
+  "tags": ["sddc"],
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {"from": "now-6h", "to": "now"},
+  "templating": {"list": []},
+  "panels": [
+    {"id": 1, "title": "ingress-nginx RPS", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "targets": [{"expr": "sum by (host) (rate(nginx_ingress_controller_requests[5m]))", "refId": "A"}]},
+    {"id": 2, "title": "ingress-nginx 5xx", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "targets": [{"expr": "sum by (host) (rate(nginx_ingress_controller_requests{status=~\"5..\"}[5m]))", "refId": "A"}]},
+    {"id": 3, "title": "cert expiry (days)", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "(certmanager_certificate_expiration_timestamp_seconds - time()) / 86400", "legendFormat": "{{name}}", "refId": "A"}]},
+    {"id": 4, "title": "istio request rate", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "sum by (destination_service) (rate(istio_requests_total[5m]))", "refId": "A"}]}
+  ]
+}

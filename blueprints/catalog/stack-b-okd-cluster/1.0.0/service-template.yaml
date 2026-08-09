@@ -1,0 +1,61 @@
+tosca_definitions_version: cloudify_dsl_1_3
+description: |
+  Stack B reference: OKD (community OpenShift) on Fedora CoreOS,
+  with LINSTOR/Piraeus storage. Lab-tier only in Phase 4 - DRBD on
+  RHCOS/FCOS via kvc-driver-container is documented as the higher-risk
+  path; user exercises against disposable hardware before any
+  production rollout.
+
+imports:
+  - _imports.yaml
+
+topology_template:
+  inputs:
+    bmc_address:        { type: string }
+    bmc_credentials_ref: { type: string, default: redfish_default }
+    okd_version:        { type: string, default: 4.22.0-okd }
+    cluster_name:       { type: string, default: stack-b-okd }
+    linstor_pool_name:  { type: string, default: nvme-pool-okd }
+
+  node_templates:
+
+    hw:
+      type: sddc.nodes.hardware.Dell
+      properties:
+        bmc_address: { get_input: bmc_address }
+        bmc_credentials_ref:
+          ref: { get_input: bmc_credentials_ref }
+          vendor_hint: dell
+
+    coreos_cp:
+      type: sddc.nodes.os.CoreOSNode
+      properties:
+        role: controlplane
+      requirements:
+        - host: hw
+
+    linstor:
+      type: sddc.nodes.storage.LinstorPool
+      properties:
+        pool_name: { get_input: linstor_pool_name }
+        replica_count: 1
+        zfs_pool: nvme
+        tier: replicated
+      requirements:
+        - host: coreos_cp
+
+    cluster:
+      type: sddc.nodes.k8s.OKDCluster
+      properties:
+        name: { get_input: cluster_name }
+        kubernetes_version: v1.32.0
+        okd_version: { get_input: okd_version }
+        install_method: agent
+        cni: ovn-kubernetes
+        addons: [argocd]
+      requirements:
+        - host: coreos_cp
+
+  outputs:
+    cluster_name: { value: { get_input: cluster_name } }
+    okd_version:  { value: { get_input: okd_version } }

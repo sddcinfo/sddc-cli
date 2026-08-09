@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agents-poc
+  labels:
+    name: agents-poc
+    app.kubernetes.io/managed-by: sddc-cli
+  annotations:
+    description: "Findings-investigator agent + Postgres + observability"

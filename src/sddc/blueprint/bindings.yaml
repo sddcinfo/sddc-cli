@@ -1,0 +1,79 @@
+# Engine-side mapping: logical plugin name → Python entrypoint.
+# Blueprints/types use the LEFT SIDE only (e.g. "sddc-hardware.supermicro.configure").
+# This file never travels inside a CSAR. When the platform later runs
+# against DAP/Cloudify, this is replaced by the plugin wagon's plugin.yaml
+# which exposes the same logical names. Blueprints lift unchanged.
+plugins:
+  sddc-hardware:
+    operations:
+      supermicro.create:    python:sddc.blueprint.plugins.hardware_supermicro:create
+      supermicro.configure: python:sddc.blueprint.plugins.hardware_supermicro:configure
+      supermicro.power_on:  python:sddc.blueprint.plugins.hardware_supermicro:power_on
+      supermicro.delete:    python:sddc.blueprint.plugins.hardware_supermicro:delete
+      supermicro.backup:    python:sddc.blueprint.plugins.hardware_supermicro:backup
+      dell.create:          python:sddc.blueprint.plugins.hardware_dell:create
+      dell.configure:       python:sddc.blueprint.plugins.hardware_dell:configure
+      dell.power_on:        python:sddc.blueprint.plugins.hardware_dell:power_on
+      dell.delete:          python:sddc.blueprint.plugins.hardware_dell:delete
+      dell.backup:          python:sddc.blueprint.plugins.hardware_dell:backup
+      gb10.create:          python:sddc.blueprint.plugins.hardware_gb10:create
+      gb10.configure:       python:sddc.blueprint.plugins.hardware_gb10:configure
+      gb10.power_on:        python:sddc.blueprint.plugins.hardware_gb10:power_on
+      gb10.delete:          python:sddc.blueprint.plugins.hardware_gb10:delete
+
+  sddc-os:
+    operations:
+      talos.create:         python:sddc.blueprint.plugins.os_talos:create
+      talos.configure:      python:sddc.blueprint.plugins.os_talos:configure
+      talos.start:          python:sddc.blueprint.plugins.os_talos:start
+      talos.delete:         python:sddc.blueprint.plugins.os_talos:delete
+      talos.backup:         python:sddc.blueprint.plugins.os_talos:backup
+      coreos.create:        python:sddc.blueprint.plugins.os_coreos:create
+      coreos.configure:     python:sddc.blueprint.plugins.os_coreos:configure
+      coreos.delete:        python:sddc.blueprint.plugins.os_coreos:delete
+      incus.create:         python:sddc.blueprint.plugins.os_incus:create
+      incus.configure:      python:sddc.blueprint.plugins.os_incus:configure
+      incus.start:          python:sddc.blueprint.plugins.os_incus:start
+      incus.delete:         python:sddc.blueprint.plugins.os_incus:delete
+      gb10host.configure:   python:sddc.blueprint.plugins.os_gb10host:configure
+
+  sddc-storage:
+    operations:
+      linstor.create:       python:sddc.blueprint.plugins.storage_linstor:create
+      linstor.configure:    python:sddc.blueprint.plugins.storage_linstor:configure
+      linstor.start:        python:sddc.blueprint.plugins.storage_linstor:start
+      linstor.delete:       python:sddc.blueprint.plugins.storage_linstor:delete
+      linstor.backup:       python:sddc.blueprint.plugins.storage_linstor:backup
+      minio.create:         python:sddc.blueprint.plugins.storage_minio:create
+      minio.configure:      python:sddc.blueprint.plugins.storage_minio:configure
+      minio.delete:         python:sddc.blueprint.plugins.storage_minio:delete
+      minio.backup:         python:sddc.blueprint.plugins.storage_minio:backup
+
+  sddc-k8s:
+    operations:
+      talos.create:         python:sddc.blueprint.plugins.k8s_vanilla:create
+      talos.configure:      python:sddc.blueprint.plugins.k8s_vanilla:configure
+      talos.start:          python:sddc.blueprint.plugins.k8s_vanilla:start
+      talos.delete:         python:sddc.blueprint.plugins.k8s_vanilla:delete
+      okd.create:           python:sddc.blueprint.plugins.k8s_okd:create
+      okd.configure:        python:sddc.blueprint.plugins.k8s_okd:configure
+      okd.delete:           python:sddc.blueprint.plugins.k8s_okd:delete
+      k3s.create:           python:sddc.blueprint.plugins.k8s_k3s:create
+      k3s.configure:        python:sddc.blueprint.plugins.k8s_k3s:configure
+      k3s.delete:           python:sddc.blueprint.plugins.k8s_k3s:delete
+
+  sddc-consumption:
+    operations:
+      gpu_scheduler.create:    python:sddc.blueprint.plugins.consumption_gpu:create
+      gpu_scheduler.configure: python:sddc.blueprint.plugins.consumption_gpu:configure
+      gpu_scheduler.delete:    python:sddc.blueprint.plugins.consumption_gpu:delete
+      inference.create:        python:sddc.blueprint.plugins.consumption_inference:create
+      inference.configure:     python:sddc.blueprint.plugins.consumption_inference:configure
+      inference.delete:        python:sddc.blueprint.plugins.consumption_inference:delete
+      inference.backup:        python:sddc.blueprint.plugins.consumption_inference:backup
+      training.create:         python:sddc.blueprint.plugins.consumption_training:create
+      training.configure:      python:sddc.blueprint.plugins.consumption_training:configure
+      training.delete:         python:sddc.blueprint.plugins.consumption_training:delete
+      training.backup:         python:sddc.blueprint.plugins.consumption_training:backup
+      tenant.create:           python:sddc.blueprint.plugins.consumption_tenant:create
+      tenant.delete:           python:sddc.blueprint.plugins.consumption_tenant:delete

@@ -1,0 +1,207 @@
+/* --- Remote support / device management ----------------------------------- */
+
+/* Customer box: the read-aloud PIN, made big + unmistakable so the on-site
+ * operator can read it over the phone without hunting through a log line. */
+.remote-pin-box {
+  margin: var(--space-sm) 0 var(--space-md);
+  padding: var(--space-md);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-success);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.remote-pin-cap {
+  font-size: .62rem;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: 4px;
+}
+
+.remote-pin {
+  font-size: 2.4rem;
+  font-weight: 700;
+  letter-spacing: .35em;
+  padding-left: .35em; /* balance the trailing letter-spacing so it looks centered */
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+  line-height: 1.1;
+}
+
+.remote-hint {
+  margin: var(--space-sm) 0 var(--space-xs);
+  font-size: .76rem;
+  color: var(--color-text-muted);
+}
+
+/* Admin box: the full-width card lays each enrolled box out as a horizontal
+   row: identity (grows) | status | connect controls. The growing identity
+   column ellipsizes a long tag, so the status pill can never sit on the name. */
+.remote-device {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-xs);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-dim);
+  border-left: 3px solid var(--color-success);
+  border-radius: 10px;
+  transition: border-color .15s ease;
+}
+
+.remote-device:hover { border-color: var(--color-border); }
+
+/* Offline boxes: muted, no live accent. */
+.remote-device.is-off {
+  border-left-color: var(--color-border-dim);
+  opacity: .7;
+}
+
+.remote-device-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.remote-device-id {
+  font-weight: 600;
+  font-size: .9rem;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-device-host {
+  font-size: .72rem;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-device-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.remote-pin-input {
+  width: 4.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .12em;
+  font-size: .92rem;
+}
+
+/* The exact connect command, as a copyable code block. */
+.remote-cmd {
+  margin-top: var(--space-md);
+  padding: var(--space-md);
+  background: var(--color-bg-sunken, var(--color-bg-raised));
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.remote-cmd-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.remote-cmd-code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: .82rem;
+  color: var(--color-text-primary);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+/* Copy rides on .btn-ghost; just keep it from shrinking next to the code. */
+.remote-copy { flex-shrink: 0; }
+
+.remote-cmd-note {
+  margin: var(--space-sm) 0 0;
+  font-size: .74rem;
+  color: var(--color-text-muted);
+}
+
+/* ── Modal dialogs (native <dialog>; replaces window.confirm/alert) ─────────── */
+.modal {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(92vw, 30rem);
+  /* The Tailwind preflight resets `margin:0` on every element, which kills the
+     UA `margin:auto` that centers a showModal() <dialog>; without this the modal
+     pins to the top-left. Restore centering (inset bounds + auto margins). */
+  inset: 0;
+  margin: auto;
+}
+
+.modal::backdrop {
+  background: rgba(20, 20, 24, .45);
+}
+
+.modal-panel {
+  padding: var(--space-lg);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card), 0 24px 48px -12px rgba(0, 0, 0, .25);
+  animation: modalSlideIn .2s var(--ease-out, ease-out);
+}
+
+@keyframes modalSlideIn {
+  from { opacity: 0; transform: translateY(-12px) scale(.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.modal-title {
+  margin: 0 0 var(--space-xs);
+  font-size: 1.02rem;
+  font-weight: 650;
+  color: var(--color-text-primary);
+}
+
+.modal-message {
+  margin: 0 0 var(--space-lg);
+  font-size: .86rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;  /* preserve newlines; content is inserted as text only */
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+
+/* Destructive confirm: the primary button carries the danger colour. */
+.modal-danger {
+  background: var(--color-recording);
+  border-color: var(--color-recording);
+  color: #fff;
+}
+
+.modal-danger:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--color-recording) 88%, black);
+  border-color: color-mix(in oklab, var(--color-recording) 88%, black);
+}
+
+/* ── Software card: deterministic key/value rows ─────────────────────────
+   The release + minimum-requirement lists were bare <li>s (label span + pill +
+   optional button) with no row layout, so they wrapped raggedly and looked
+   messy. Lay each row out as a fixed-height flex line: the label grows and
+   ellipsizes, the status pill and Remediate button pin to a common right edge,
+   so every row shares one height and right margin regardless of text length. */

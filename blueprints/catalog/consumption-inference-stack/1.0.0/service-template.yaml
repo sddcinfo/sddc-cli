@@ -1,0 +1,91 @@
+tosca_definitions_version: cloudify_dsl_1_3
+description: |
+  Standalone RAG/Inference stack: vLLM + Qdrant + MinIO + LangChain
+  retriever + open-webui. Mirrors the FOSS-only equivalent of DAP's
+  Cohere North Knowledge Assistant blueprint.
+
+  Targets an existing K8s cluster + GPU scheduler (consumption-gpu-scheduler
+  blueprint). LLM mode defaults to external-endpoint pointing at the
+  user's existing vLLM (e.g. localhost:8010 on GB10).
+
+imports:
+  - _imports.yaml
+
+topology_template:
+  inputs:
+    cluster_name:        { type: string }
+    domain:              { type: string }
+    tenant_namespace:    { type: string, default: ai-knowledge }
+    gpu_partition_class:
+      type: string
+      default: fractional
+      constraints:
+        - valid_values: [full, mig-1g.10gb, time-slice, fractional]
+    llm_mode:
+      type: string
+      default: external-endpoint
+      constraints:
+        - valid_values: [embedded-vllm, external-endpoint]
+    llm_endpoint_url:    { type: string, required: false }
+    embedding_model:     { type: string, default: BAAI/bge-large-en-v1.5 }
+    vector_store:        { type: string, default: qdrant }
+    enable_open_webui:   { type: boolean, default: true }
+    inference_replicas:  { type: integer, default: 1 }
+    retriever_replicas:  { type: integer, default: 1 }
+    storage_tier:        { type: string, default: linstor-replicated }
+    artifact_bucket:     { type: string, default: ai-knowledge-corpus }
+    object_store:
+      type: string
+      default: minio
+      constraints:
+        - valid_values: [minio, seaweedfs]   # AGPL → Apache 2.0 swap
+
+  node_templates:
+
+    cluster:
+      type: sddc.nodes.k8s.Cluster
+      properties:
+        name: { get_input: cluster_name }
+        kubernetes_version: v1.36.0
+        cni: cilium
+
+    tenant:
+      type: sddc.nodes.consumption.Tenant
+      properties:
+        name: { get_input: tenant_namespace }
+      requirements:
+        - host: cluster
+
+    minio_tenant:
+      type: sddc.nodes.storage.MinIOTenant
+      properties:
+        buckets: [{ get_input: artifact_bucket }]
+        storage_class: { get_input: storage_tier }
+        servers: 1
+      requirements:
+        - host: tenant
+
+    inference:
+      type: sddc.nodes.consumption.InferenceStack
+      properties:
+        domain:              { get_input: domain }
+        tenant_namespace:    { get_input: tenant_namespace }
+        gpu_partition_class: { get_input: gpu_partition_class }
+        llm_mode:            { get_input: llm_mode }
+        llm_endpoint_url:    { get_input: llm_endpoint_url }
+        embedding_model:     { get_input: embedding_model }
+        vector_store:        { get_input: vector_store }
+        enable_open_webui:   { get_input: enable_open_webui }
+        inference_replicas:  { get_input: inference_replicas }
+        retriever_replicas:  { get_input: retriever_replicas }
+        storage_tier:        { get_input: storage_tier }
+        object_store:        { get_input: object_store }
+      requirements:
+        - host: cluster
+        - tenant: tenant
+        - object_store: minio_tenant
+
+  outputs:
+    chat_url:        { value: { concat: ["https://chat.", { get_input: domain }] } }
+    namespace:       { value: { get_input: tenant_namespace } }
+    object_store:    { value: { get_input: object_store } }

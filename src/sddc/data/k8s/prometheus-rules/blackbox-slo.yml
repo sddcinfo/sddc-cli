@@ -1,0 +1,32 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sddc-blackbox-slo-rules
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+  - name: sddc-blackbox-slo
+    rules:
+    - alert: ProbeFailing
+      expr: probe_success == 0
+      for: 10m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Synthetic probe failing: {{ $labels.instance }}"
+    - alert: TLSCertExpiringSoon
+      expr: (probe_ssl_earliest_cert_expiry - time()) < 14 * 24 * 3600
+      for: 1h
+      labels:
+        severity: warning
+      annotations:
+        summary: "TLS cert for {{ $labels.instance }} expires in <14d"
+    - alert: ProbeLatencyHigh
+      expr: probe_duration_seconds > 5
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Probe latency >5s for {{ $labels.instance }}"

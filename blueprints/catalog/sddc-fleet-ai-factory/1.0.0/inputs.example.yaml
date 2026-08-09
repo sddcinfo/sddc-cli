@@ -1,0 +1,12 @@
+# Production fleet inputs. Mirrors sddc-cli/config/cluster-config.json.
+# Phase 1: validate + plan + import only. NO apply.
+
+domain: sddc.info
+talos_version: v1.13.0
+kubernetes_version: v1.36.0
+k8s_vip: 10.10.1.30
+pod_subnet: 10.244.0.0/16
+service_subnet: 10.96.0.0/12
+metallb_pool: 10.10.1.50-10.10.1.79
+bmc_credentials_ref: redfish_default
+linstor_controller_url: http://10.10.1.122:3370

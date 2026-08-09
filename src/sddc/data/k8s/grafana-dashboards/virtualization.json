@@ -1,0 +1,14 @@
+{
+  "uid": "sddc-virtualization",
+  "title": "SDDC Virtualization (Incus)",
+  "tags": ["sddc"],
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {"from": "now-6h", "to": "now"},
+  "templating": {"list": []},
+  "panels": [
+    {"id": 1, "title": "Incus nodes up", "type": "stat", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 6, "w": 8, "x": 0, "y": 0}, "targets": [{"expr": "sum(incus_node_up)", "refId": "A"}]},
+    {"id": 2, "title": "Running instances", "type": "stat", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 6, "w": 8, "x": 8, "y": 0}, "targets": [{"expr": "sum(incus_instance_running)", "refId": "A"}]},
+    {"id": 3, "title": "Incus memory used %", "type": "timeseries", "datasource": {"type": "prometheus", "uid": "prometheus"}, "gridPos": {"h": 8, "w": 24, "x": 0, "y": 6}, "targets": [{"expr": "100 * incus_memory_used_bytes / incus_memory_total_bytes", "legendFormat": "{{node}}", "refId": "A"}]}
+  ]
+}

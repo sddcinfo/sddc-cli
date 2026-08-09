@@ -1,0 +1,31 @@
+model_list:
+  # Explicit entry so GET /v1/models advertises the real model id (health probes
+  # and dashboards expect to see it, not just the wildcard).
+  - model_name: nvidia/Qwen3.6-35B-A3B-NVFP4
+    litellm_params:
+      model: openai/nvidia/Qwen3.6-35B-A3B-NVFP4
+      api_base: http://autosre-vllm-local.autosre.svc:8010/v1
+      api_key: dummy  # vLLM is keyless; LiteLLM requires a placeholder
+  # Transparent wildcard: any other model a connector requests is forwarded to
+  # the local vLLM engine as-is, so this is a drop-in capture proxy.
+  - model_name: "*"
+    litellm_params:
+      model: openai/*
+      api_base: http://autosre-vllm-local.autosre.svc:8010/v1
+      api_key: dummy
+
+litellm_settings:
+  success_callback: ["langfuse"]
+  failure_callback: ["langfuse"]
+  # Pre-call hook that fits an explicit max_tokens to the model context window so
+  # a slightly-too-large request succeeds instead of 400ing. Mounted next to this
+  # file (PYTHONPATH=/etc/litellm); source in context_guard.py.
+  callbacks: ["context_guard.proxy_handler_instance"]
+  drop_params: true
+  turn_off_message_logging: false  # keep full prompt/response in the trace
+
+# No master_key: the gateway is keyless, matching the vLLM engine it fronts, so
+# existing connectors and dashboard health probes work as a drop-in (vLLM stays
+# ClusterIP-only, so the gateway is still the only LAN entry point). Capture is
+# unaffected by auth mode. Re-add general_settings.master_key + virtual keys
+# (needs a DB) if per-connector governance is wanted later.

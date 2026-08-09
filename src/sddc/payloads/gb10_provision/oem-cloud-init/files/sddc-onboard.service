@@ -1,0 +1,33 @@
+[Unit]
+Description=One-shot fresh-GB10 onboarding via sddc provisioning server
+Documentation=https://github.com/sddcinfo/sddcinfo
+Wants=network-online.target
+After=network-online.target
+# Refuse to re-run once a green onboard recorded the sentinel.
+ConditionPathExists=!/var/lib/sddc-onboard/done
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=delladmin
+Group=delladmin
+# systemd creates /var/lib/sddc-onboard owned by delladmin:delladmin BEFORE
+# ExecStart, so the sentinel touch below works without sudo.
+StateDirectory=sddc-onboard
+StateDirectoryMode=0755
+Environment=HOME=/home/delladmin
+Environment=SUDO_USER=delladmin
+Environment=USER=delladmin
+Environment=LOGNAME=delladmin
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=/home/delladmin
+# Provisioning server is NOT baked: oem-iso-cfg.sh persisted it to
+# /etc/sddc-provisioning-server at install (parsed from the boot cmdline's
+# url=). Read it at start so onboard targets the host we actually booted from.
+# An explicit SDDC_PROVISIONING_SERVER env still wins if set.
+ExecStart=/bin/sh -c 'exec /usr/local/bin/sddc gb10 onboard --provisioning-server="${SDDC_PROVISIONING_SERVER:-$(cat /etc/sddc-provisioning-server)}"'
+ExecStartPost=/usr/bin/touch /var/lib/sddc-onboard/done
+TimeoutStartSec=4500
+
+[Install]
+WantedBy=multi-user.target

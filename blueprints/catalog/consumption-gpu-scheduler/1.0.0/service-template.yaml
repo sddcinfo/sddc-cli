@@ -1,0 +1,58 @@
+tosca_definitions_version: cloudify_dsl_1_3
+description: |
+  Standalone GPU scheduling stack: NVIDIA KAI Scheduler + GPU Operator.
+  Foundation for inference and training workloads. Targets an existing
+  K8s cluster - does NOT provision the cluster itself.
+
+  Blueprints 1 (Inference) and 2 (Training) declare a `RoutesThrough`
+  relationship to this stack via shared bindings (KAI queue selector +
+  priorityClassName annotations on workload Pods).
+
+imports:
+  - _imports.yaml
+
+topology_template:
+  inputs:
+    cluster_name:        { type: string }
+    gpu_arch:
+      type: string
+      default: hopper
+      constraints:
+        - valid_values: [hopper, blackwell, blackwell-gb10, ampere]
+    enable_mig:          { type: boolean, default: true }
+    enable_time_slicing: { type: boolean, default: false }
+    enable_fractional:   { type: boolean, default: true }
+    enable_dra:          { type: boolean, default: false }
+    enable_network_op:   { type: boolean, default: false }
+
+  node_templates:
+
+    cluster:
+      type: sddc.nodes.k8s.Cluster
+      properties:
+        name: { get_input: cluster_name }
+        kubernetes_version: v1.36.0
+        cni: cilium
+
+    scheduler:
+      type: sddc.nodes.consumption.GPUScheduler
+      properties:
+        cluster_ref:         { get_input: cluster_name }
+        gpu_arch:            { get_input: gpu_arch }
+        enable_mig:          { get_input: enable_mig }
+        enable_time_slicing: { get_input: enable_time_slicing }
+        enable_fractional:   { get_input: enable_fractional }
+        enable_dra:          { get_input: enable_dra }
+        enable_network_op:   { get_input: enable_network_op }
+        queues:
+          - { name: research,       priority: 50,  guaranteed: 0.0, over_quota: true }
+          - { name: inference-prod, priority: 100, guaranteed: 0.5, over_quota: false }
+          - { name: inference-dev,  priority: 30,  guaranteed: 0.0, over_quota: true }
+      requirements:
+        - host: cluster
+
+  outputs:
+    scheduler_name:    { value: kai-scheduler }
+    default_queue:     { value: research }
+    priority_classes:
+      value: [kai-low, kai-medium, kai-high, kai-critical]

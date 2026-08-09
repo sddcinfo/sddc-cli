@@ -1,0 +1,131 @@
+/* Shared list-row anatomy for the Software card AND the mode panel's
+ * active-mode detail list: a label that grows on the left, a pill / button /
+ * link pinned right. Without this the .system-backends rows (which app.js and
+ * the mode panel emit) inherit only admin.css's `.system-card` rule (a dead
+ * id), so their spans and pills run together ("Wi-Fi hotspotDell Meeting
+ * 9416"). */
+#software-card .system-backends > li,
+#gpu-card .mode-detail .system-backends > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 2rem;
+  padding: .28rem .6rem;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-dim);
+  border-radius: 8px;
+}
+#software-card .system-backends > li > span:first-child,
+#gpu-card .mode-detail .system-backends > li > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+#software-card .system-backends > li > .nd-status-pill,
+#gpu-card .mode-detail .system-backends > li > .nd-status-pill {
+  flex: 0 0 auto;
+}
+#software-card .system-backends > li > button,
+#gpu-card .mode-detail .system-backends > li > button {
+  flex: 0 0 auto;
+  padding: .2rem .6rem;
+  font-size: .74rem;
+}
+/* The right-pane "open" links sit at the row's trailing edge like the pills. */
+#gpu-card .mode-detail .system-backends > li > a {
+  flex: 0 0 auto;
+  font-size: .78rem;
+  text-decoration: none;
+  color: var(--color-accent, var(--color-text-primary));
+}
+#gpu-card .mode-detail .system-backends > li > a:hover { text-decoration: underline; }
+#software-card .wan-add-actions {
+  margin-top: var(--space-sm);
+}
+#software-card .remote-hint {
+  margin: var(--space-md) 0 0;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+/* WARP egress block inside the WAN card: the wgcf on/off control plus the
+   optional WARP+ license field. Driven by admin-wan-card.js against the
+   /api/admin/warp/* proxy. The classes below are referenced by shell.html and
+   that card script, so they must stay defined here (static-class guard). */
+.warp-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: var(--space-md) 0;
+  padding: var(--space-md);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md, 8px);
+}
+.warp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.warp-help {
+  margin: 0;
+  font-size: .8rem;
+  color: var(--color-text-muted);
+}
+.warp-status-line {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.warp-trace-line {
+  margin: 0;
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+.warp-gate-banner:empty { display: none; }
+.warp-gate-banner {
+  margin: 0;
+  font-size: .8rem;
+  color: var(--color-warning);
+}
+.warp-actions {
+  display: flex;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+}
+.warp-up-btn, .warp-down-btn { flex: 0 0 auto; }
+.warp-action-status:empty { display: none; }
+.warp-action-status {
+  margin: 0;
+  font-size: .8rem;
+  color: var(--color-text-secondary);
+}
+.warp-license-row {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  margin-top: var(--space-xs);
+}
+.warp-license-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: .35rem .55rem;
+  font-size: .82rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+.warp-license-btn { flex: 0 0 auto; }
+.warp-license-status:empty { display: none; }
+.warp-license-status {
+  margin: 0;
+  font-size: .78rem;
+  color: var(--color-text-secondary);
+}

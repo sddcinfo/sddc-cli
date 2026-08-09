@@ -1,0 +1,78 @@
+---
+# snmp-exporter for the MikroTik switch. The snmp.yml config carries
+# SNMPv3 auth material, so it is NOT shipped in-tree: `sddc monitoring
+# deploy-snmp` renders it from the age store and applies it as the
+# Secret `snmp-exporter-config` (mounted below). The switch is scraped
+# via the snmp-mikrotik additionalScrapeConfig in the KPS values file.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: snmp-exporter
+  namespace: monitoring
+  labels:
+    app: snmp-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: snmp-exporter
+  template:
+    metadata:
+      labels:
+        app: snmp-exporter
+    spec:
+      containers:
+      - name: snmp-exporter
+        image: quay.io/prometheus/snmp-exporter:v0.26.0
+        args:
+        - --config.file=/etc/snmp_exporter/snmp.yml
+        ports:
+        - containerPort: 9116
+          name: http
+        volumeMounts:
+        - name: config
+          mountPath: /etc/snmp_exporter
+          readOnly: true
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+      volumes:
+      - name: config
+        secret:
+          secretName: snmp-exporter-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: snmp-exporter
+  namespace: monitoring
+  labels:
+    app: snmp-exporter
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9116
+    targetPort: 9116
+    name: http
+  selector:
+    app: snmp-exporter
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: snmp-exporter
+  namespace: monitoring
+  labels:
+    app: snmp-exporter
+spec:
+  selector:
+    matchLabels:
+      app: snmp-exporter
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 60s

@@ -1,0 +1,70 @@
+tosca_definitions_version: cloudify_dsl_1_3
+description: |
+  Standalone Training stack: ClearML server + agents + Kubeflow
+  Training Operator. Mirrors the FOSS-only equivalent of DAP's
+  ClearML blueprint.
+
+  Targets an existing K8s cluster + GPU scheduler. ClearML enterprise
+  features must remain off (CI-checked).
+
+imports:
+  - _imports.yaml
+
+topology_template:
+  inputs:
+    cluster_name:        { type: string }
+    domain:              { type: string }
+    tenant_namespace:    { type: string, default: ai-training }
+    storage_tier:        { type: string, default: linstor-replicated }
+    artifact_bucket:     { type: string, default: clearml-artifacts }
+    dataset_bucket:      { type: string, default: clearml-datasets }
+    enable_kubeflow:     { type: boolean, default: true }
+    default_queue:       { type: string, default: research }
+    agents_per_queue:    { type: integer, default: 2 }
+
+  node_templates:
+
+    cluster:
+      type: sddc.nodes.k8s.Cluster
+      properties:
+        name: { get_input: cluster_name }
+        kubernetes_version: v1.36.0
+        cni: cilium
+
+    tenant:
+      type: sddc.nodes.consumption.Tenant
+      properties:
+        name: { get_input: tenant_namespace }
+      requirements:
+        - host: cluster
+
+    minio_tenant:
+      type: sddc.nodes.storage.MinIOTenant
+      properties:
+        buckets:
+          - { get_input: artifact_bucket }
+          - { get_input: dataset_bucket }
+        storage_class: { get_input: storage_tier }
+      requirements:
+        - host: tenant
+
+    training:
+      type: sddc.nodes.consumption.TrainingStack
+      properties:
+        domain:           { get_input: domain }
+        tenant_namespace: { get_input: tenant_namespace }
+        storage_tier:     { get_input: storage_tier }
+        artifact_bucket:  { get_input: artifact_bucket }
+        dataset_bucket:   { get_input: dataset_bucket }
+        enable_kubeflow:  { get_input: enable_kubeflow }
+        default_queue:    { get_input: default_queue }
+        agents_per_queue: { get_input: agents_per_queue }
+        enterprise: false
+      requirements:
+        - host: cluster
+        - tenant: tenant
+        - object_store: minio_tenant
+
+  outputs:
+    clearml_url: { value: { concat: ["https://clearml.", { get_input: domain }] } }
+    namespace:   { value: { get_input: tenant_namespace } }

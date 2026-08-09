@@ -1,0 +1,74 @@
+# sddc.nodes.k8s.* - Kubernetes cluster types.
+
+node_types:
+
+  sddc.nodes.k8s.Cluster:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      Abstract K8s cluster. Concrete distros (TalosCluster / OKDCluster
+      / K3sCluster) override the lifecycle implementations.
+    properties:
+      name:                { type: string }
+      kubernetes_version:  { type: string }
+      vip:                 { type: string, required: false }
+      pod_subnet:          { type: string, default: 10.244.0.0/16 }
+      service_subnet:      { type: string, default: 10.96.0.0/12 }
+      cni:                 { type: string, default: cilium }
+      addons:
+        type: list
+        entry_schema: string
+        default: []
+
+  sddc.nodes.k8s.TalosCluster:
+    derived_from: sddc.nodes.k8s.Cluster
+    description: |
+      Vanilla upstream K8s atop Talos Linux. Existing 4-node Supermicro
+      fleet path. Talos image schematic + DRBD extension pinned in
+      cluster-config.json or blueprint inputs.
+    properties:
+      talos_version:       { type: string }
+      schematic_id:        { type: string, required: false }
+      metallb_pool:        { type: string, required: false }
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-k8s.talos.create }
+        configure: { implementation: sddc-k8s.talos.configure }
+        start:     { implementation: sddc-k8s.talos.start }
+        delete:    { implementation: sddc-k8s.talos.delete }
+
+  sddc.nodes.k8s.OKDCluster:
+    derived_from: sddc.nodes.k8s.Cluster
+    description: |
+      OpenShift OKD on Fedora CoreOS. SCCs for GPU Operator + Piraeus
+      auto-applied. DRBD via kvc-driver-container operator.
+    properties:
+      okd_version:         { type: string }
+      install_method:
+        type: string
+        default: agent
+        constraints:
+          - valid_values: [agent, ipi, upi]
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-k8s.okd.create }
+        configure: { implementation: sddc-k8s.okd.configure }
+        delete:    { implementation: sddc-k8s.okd.delete }
+
+  sddc.nodes.k8s.K3sCluster:
+    derived_from: sddc.nodes.k8s.Cluster
+    description: |
+      K3s on existing Linux host (GB10 single-node profile). Vendored
+      installer + binary, sigstore-verified, never `curl | sh`.
+      Co-exists with running workloads (vLLM :8010, meeting-scribe).
+    properties:
+      single_node:         { type: boolean, default: true }
+      host:                { type: string }
+      k3s_version:         { type: string, default: v1.32.5+k3s1 }
+      external_linstor_controller:
+        type: string
+        required: false
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-k8s.k3s.create }
+        configure: { implementation: sddc-k8s.k3s.configure }
+        delete:    { implementation: sddc-k8s.k3s.delete }

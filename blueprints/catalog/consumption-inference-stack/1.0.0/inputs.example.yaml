@@ -1,0 +1,24 @@
+# Standalone Inference stack on an existing K8s cluster.
+
+cluster_name: sddc-k8s
+domain: apps.sddc.info
+tenant_namespace: ai-knowledge
+
+# fractional GPU on Blackwell/GB10; mig-1g.10gb on H100/H200.
+gpu_partition_class: fractional
+
+# Reuse a shared vLLM (e.g. localhost:8010 on GB10) instead of standing
+# up a new one inside the stack.
+llm_mode: external-endpoint
+llm_endpoint_url: "http://10.10.1.122:8010/v1"
+
+embedding_model: BAAI/bge-large-en-v1.5
+vector_store: qdrant
+enable_open_webui: true
+inference_replicas: 1
+retriever_replicas: 2
+storage_tier: linstor-replicated
+artifact_bucket: ai-knowledge-corpus
+
+# AGPL MinIO is the default; flip to seaweedfs for redistribution.
+object_store: minio

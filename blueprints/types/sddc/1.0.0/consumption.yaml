@@ -1,0 +1,109 @@
+# sddc.nodes.consumption.* - AI Factory consumption layer.
+# All-FOSS components: KAI Scheduler (Apache 2.0), GPU Operator (Apache 2.0),
+# vLLM (Apache 2.0), Qdrant (Apache 2.0), MinIO (AGPL-3.0 - internal use OK,
+# SeaweedFS swap available), open-webui (BSD-3), ClearML (Apache 2.0),
+# Kubeflow Training Operator (Apache 2.0).
+
+node_types:
+
+  sddc.nodes.consumption.Tenant:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      Multi-tenant scaffold: namespace + ResourceQuota + default-deny
+      NetworkPolicy + ServiceAccount. Consumed by every other
+      consumption.* node.
+    properties:
+      name:                { type: string }
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-consumption.tenant.create }
+        delete:    { implementation: sddc-consumption.tenant.delete }
+
+  sddc.nodes.consumption.GPUScheduler:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      KAI Scheduler + NVIDIA GPU Operator. Foundation: InferenceStack
+      and TrainingStack reference this via SchedulesOnQueue.
+    properties:
+      cluster_ref:         { type: string }
+      gpu_arch:
+        type: string
+        constraints:
+          - valid_values: [hopper, blackwell, blackwell-gb10, ampere]
+      enable_mig:          { type: boolean, default: false }
+      enable_time_slicing: { type: boolean, default: true }
+      enable_fractional:   { type: boolean, default: true }
+      enable_dra:          { type: boolean, default: false }
+      enable_network_op:   { type: boolean, default: false }
+      queues:
+        type: list
+        entry_schema: sddc.datatypes.GPUQueue
+        default: []
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-consumption.gpu_scheduler.create }
+        configure: { implementation: sddc-consumption.gpu_scheduler.configure }
+        delete:    { implementation: sddc-consumption.gpu_scheduler.delete }
+
+  sddc.nodes.consumption.InferenceStack:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      RAG/inference: vLLM + Qdrant + MinIO + LangChain retriever +
+      open-webui. All FOSS components. Multi-tenant via Tenant.
+    properties:
+      domain:              { type: string }
+      tenant_namespace:    { type: string }
+      gpu_partition_class:
+        type: string
+        default: fractional
+        constraints:
+          - valid_values: [full, mig-1g.10gb, time-slice, fractional]
+      llm_mode:
+        type: string
+        default: external-endpoint
+        constraints:
+          - valid_values: [embedded-vllm, external-endpoint]
+      llm_endpoint_url:    { type: string, required: false }
+      embedding_model:     { type: string, default: BAAI/bge-large-en-v1.5 }
+      vector_store:        { type: string, default: qdrant }
+      enable_open_webui:   { type: boolean, default: true }
+      inference_replicas:  { type: integer, default: 1 }
+      retriever_replicas:  { type: integer, default: 1 }
+      storage_tier:        { type: string, default: linstor-replicated }
+      artifact_bucket:     { type: string, default: ai-knowledge-corpus }
+      object_store:
+        type: string
+        default: minio
+        constraints:
+          - valid_values: [minio, seaweedfs]
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-consumption.inference.create }
+        configure: { implementation: sddc-consumption.inference.configure }
+        delete:    { implementation: sddc-consumption.inference.delete }
+      Diagnostics:
+        backup:    { implementation: sddc-consumption.inference.backup }
+
+  sddc.nodes.consumption.TrainingStack:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      ClearML server + agent K8s glue + Kubeflow Training Operator
+      (PyTorchJob/MPIJob). Disables ClearML enterprise features
+      (CI-checked).
+    properties:
+      domain:              { type: string }
+      tenant_namespace:    { type: string }
+      storage_tier:        { type: string, default: linstor-replicated }
+      artifact_bucket:     { type: string, default: clearml-artifacts }
+      dataset_bucket:      { type: string, default: clearml-datasets }
+      enable_kubeflow:     { type: boolean, default: true }
+      default_queue:       { type: string, default: research }
+      agents_per_queue:    { type: integer, default: 1 }
+      enterprise:          { type: boolean, default: false }   # never set true
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-consumption.training.create }
+        configure: { implementation: sddc-consumption.training.configure }
+        delete:    { implementation: sddc-consumption.training.delete }
+      Diagnostics:
+        backup:    { implementation: sddc-consumption.training.backup }

@@ -1,0 +1,78 @@
+---
+# ipmi-exporter - sensor fallback for readings Redfish omits. Multi-arch
+# (works on aarch64 GB10). The ipmi.yml config carries BMC credentials,
+# so it is applied as the Secret `ipmi-exporter-config` by `sddc
+# monitoring deploy-redfish` from the age store (never in-tree). BMCs
+# are scraped via the `ipmi` additionalScrapeConfig in the KPS values.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ipmi-exporter
+  namespace: monitoring
+  labels:
+    app: ipmi-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ipmi-exporter
+  template:
+    metadata:
+      labels:
+        app: ipmi-exporter
+    spec:
+      containers:
+      - name: ipmi-exporter
+        image: quay.io/prometheuscommunity/ipmi-exporter:v1.10.1
+        args:
+        - --config.file=/config/ipmi.yml
+        ports:
+        - containerPort: 9290
+          name: http
+        volumeMounts:
+        - name: config
+          mountPath: /config
+          readOnly: true
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+      volumes:
+      - name: config
+        secret:
+          secretName: ipmi-exporter-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ipmi-exporter
+  namespace: monitoring
+  labels:
+    app: ipmi-exporter
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9290
+    targetPort: 9290
+    name: http
+  selector:
+    app: ipmi-exporter
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ipmi-exporter
+  namespace: monitoring
+  labels:
+    app: ipmi-exporter
+spec:
+  selector:
+    matchLabels:
+      app: ipmi-exporter
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 300s

@@ -1,0 +1,29 @@
+set timeout=5
+set default=0
+
+menuentry "Install GB10 - meeting-scribe (autoinstall)" {
+    # DGX casper netboots ONLY on url=<…>.iso (scripts/casper sets NETBOOT=url,
+    # wgets + loop-mounts the whole ISO - handles the layered subiquity squashfs
+    # that a single url=*.squashfs cannot). Args mirror the ISO's own "Install
+    # DGX OS for DGX Spark" menuentry; console=tty0 first so HDMI shows progress.
+    #
+    # `oem-iso-cfg` (Dell's documented flag) makes /ai/preseed.sh run
+    # /cdrom/oemdata/oem-iso-cfg.sh, which copies our OEM cloud-init seed
+    # (baked into the customized dgx.iso by `serve up`) into the target - the
+    # seed's `users:` block creates delladmin + our SSH keys AND suppresses the
+    # OOBE wizard (NVIDIA Table 1). We TRUST Dell's own autoinstall.yaml (inside
+    # the squashfs) for the base install, so NO ds=nocloud-net here.
+    #
+    # ${net_default_server} is set by grubnet to the TFTP server this grub.cfg
+    # was loaded from - i.e. the provisioning host's CURRENT IP. grub expands it
+    # at parse time, so the kernel cmdline carries the concrete server IP and
+    # casper wgets the ISO from the right place no matter what address the host
+    # has. No baked IP, no per-IP re-render. The in-target install recovers this
+    # same server by parsing url= from /proc/cmdline (see oem-iso-cfg.sh).
+    linux  (http,${net_default_server})/casper/vmlinuz url=http://${net_default_server}/dgx.iso autoinstall oem-iso-cfg ip=dhcp fsck.mode=skip nouveau.modeset=0 no-nvsm-enable no-reorder-uefi force-platform=dgx_spark console=tty0 console=ttyS0,921600 sbsa_gwdt.action=1 ---
+    initrd (http,${net_default_server})/casper/initrd
+}
+
+menuentry "Boot from local disk" {
+    exit 1
+}

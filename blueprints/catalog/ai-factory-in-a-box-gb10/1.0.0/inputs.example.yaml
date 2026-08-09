@@ -1,0 +1,11 @@
+# Example inputs for AI Factory in a box on GB10.
+# Update `hostname` to point at your GB10.
+
+hostname: example-gb10
+ssh_user: ubuntu
+ssh_key: "~/.ssh/id_rsa"
+domain: gb10.sddc.local
+tenant_namespace_inference: ai-knowledge
+tenant_namespace_training: ai-training
+llm_endpoint_url: "http://host.k3s.internal:8010/v1"
+k3s_version: v1.32.5+k3s1

@@ -1,0 +1,7 @@
+# Reviewed publish exclusions: trees tracked on the private repo but
+# gitignored so the publish orphan (which honors .gitignore) drops them from
+# the public mirror. sddc precommit exempts exactly these prefixes from the
+# staged-ignored invariant; their content is still secret-scanned. Add a
+# prefix here only together with its .gitignore rule, in the same commit.
+src/sddc/commands/gb10_evacuate/
+tests/test_gb10_evacuate

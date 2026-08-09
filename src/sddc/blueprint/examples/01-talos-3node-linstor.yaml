@@ -1,0 +1,61 @@
+tosca_definitions_version: cloudify_dsl_1_3
+description: 3-node Talos cluster with LINSTOR storage on Supermicro fleet.
+
+imports:
+  - _imports.yaml
+
+topology_template:
+  inputs:
+    bmc_addresses:    { type: list, default: [10.10.1.11, 10.10.1.12, 10.10.1.13] }
+    talos_version:    { type: string, default: v1.13.0 }
+    kubernetes_version: { type: string, default: v1.36.0 }
+
+  node_templates:
+    hw1:
+      type: sddc.nodes.hardware.Supermicro
+      properties:
+        bmc_address: 10.10.1.11
+    hw2:
+      type: sddc.nodes.hardware.Supermicro
+      properties:
+        bmc_address: 10.10.1.12
+    hw3:
+      type: sddc.nodes.hardware.Supermicro
+      properties:
+        bmc_address: 10.10.1.13
+
+    incus_host:
+      type: sddc.nodes.os.IncusHost
+      properties:
+        cluster_name: example-cluster
+        management_subnet: 10.10.1.0/24
+      requirements:
+        - host: hw1
+
+    linstor:
+      type: sddc.nodes.storage.LinstorPool
+      properties:
+        pool_name: nvme-pool
+        replica_count: 2
+        zfs_pool: nvme
+      requirements:
+        - host: incus_host
+
+    talos_cp:
+      type: sddc.nodes.os.TalosNode
+      properties:
+        role: controlplane
+        replicas: 3
+        talos_version: { get_input: talos_version }
+      requirements:
+        - host: incus_host
+
+    cluster:
+      type: sddc.nodes.k8s.TalosCluster
+      properties:
+        name: example-cluster
+        kubernetes_version: { get_input: kubernetes_version }
+        cni: cilium
+        talos_version: { get_input: talos_version }
+      requirements:
+        - host: talos_cp

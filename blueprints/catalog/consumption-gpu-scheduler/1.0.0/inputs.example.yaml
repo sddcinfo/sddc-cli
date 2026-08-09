@@ -1,0 +1,10 @@
+# Standalone GPU scheduler inputs.
+# Override gpu_arch to match the target cluster's hardware.
+
+cluster_name: sddc-k8s
+gpu_arch: hopper           # or: blackwell | blackwell-gb10 | ampere
+enable_mig: true           # Hopper+; set false for consumer Blackwell / GB10
+enable_time_slicing: false
+enable_fractional: true
+enable_dra: false          # set true for Blackwell/GB10 + K8s 1.36+
+enable_network_op: false   # set true for multi-node NCCL workloads

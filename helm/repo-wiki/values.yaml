@@ -1,0 +1,39 @@
+# repo-wiki Helm chart - production defaults for k3s on the GB10.
+#
+# Serves the combined fleet wiki (built by `sddc repo wiki regen`) as static
+# files. nginx mounts the PARENT serve dir read-only and roots the docroot at the
+# `current` symlink inside it, so an atomic symlink swap (publish) is picked up
+# without a pod restart. No ingress on the GB10 (traefik disabled), so the site is
+# exposed via a container hostPort (the CNI portmap plugin allows any port, unlike
+# a NodePort which is capped to k3s's 30000-32767 range).
+
+image:
+  # Fully-qualified so the pod ref matches exactly what `k3s ctr images pull`
+  # stores in containerd (pullPolicy Never needs an exact match).
+  repository: docker.io/library/nginx
+  tag: 1.27-alpine
+  pullPolicy: Never  # imported into k3s via `k3s ctr` (air-gapped appliance)
+
+replicaCount: 1
+
+# The node port the wiki is served on. Uses a container hostPort (via the CNI
+# portmap plugin) so it can be any port, matching the pre-k3s `serve` port 4321.
+hostPort: 4321
+
+service:
+  # ClusterIP is enough for in-cluster DNS; external access is via hostPort above.
+  type: ClusterIP
+  port: 80
+
+# Absolute path on the k3s node holding `current` -> `site-<sha>` (+ the staging
+# and build workdirs). The PARENT is mounted (not the leaf) so the symlink swap is
+# visible to nginx. Overridden by `sddc repo wiki deploy` to the resolved path.
+serveHostPath: /data/repo-wiki
+
+resources:
+  limits:
+    cpu: "200m"
+    memory: "128Mi"
+  requests:
+    cpu: "20m"
+    memory: "32Mi"

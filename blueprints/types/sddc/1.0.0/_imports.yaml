@@ -1,0 +1,10 @@
+# Convenience aggregator: blueprints can import this single file to
+# get the full sddc.* type taxonomy in one line.
+imports:
+  - data_types.yaml
+  - relationships.yaml
+  - hardware.yaml
+  - os.yaml
+  - storage.yaml
+  - k8s.yaml
+  - consumption.yaml

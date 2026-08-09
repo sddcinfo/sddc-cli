@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GB10 Admin</title>
+  <link rel="stylesheet" href="/static/css/admin.css">
+  <link rel="stylesheet" href="/static/css/console.css">
+</head>
+<body class="nd-page">
+  <header class="nd-topbar">
+    <!-- Inner wrapper shares .nd-main's max-width + side padding so the brand,
+         the card grid, and the footer all sit on the same edges. -->
+    <div class="nd-topbar-inner">
+      <div class="nd-topbar-brand">
+        <span class="nd-topbar-name">GB10 Admin</span>
+        <span class="nd-topbar-badge">Appliance</span>
+      </div>
+      <div class="nd-topbar-right">
+        <span id="nd-topbar-status" aria-live="polite"></span>
+        <a id="app-link" href="#" class="nd-app-link" target="_blank" rel="noopener" hidden></a>
+        <a id="wiki-link" href="#" class="nd-app-link" target="_blank" rel="noopener">Wiki &rarr;</a>
+        <button id="signout" type="button" class="btn-ghost">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="nd-main">
+    <!-- Native cards (system, gpu, k3s, host, warp, ppt, security, jobs) are
+         appended here by app.js. -->
+    <div id="cards"></div>
+
+    <!-- WAN / Wi-Fi / captive-portal card: a static skeleton hydrated by the
+         ported admin-wan-card.js. It reverse-proxies /api/admin/wan/* to the
+         net daemon's loopback ops listener. The WARP sub-block is intentionally
+         omitted here (the native WARP card above owns those controls); the WAN
+         header still shows a compact warp pill. -->
+    <section class="settings-section wan-card" id="wan-card">
+      <header class="wan-header">
+        <div class="wan-header-title">
+          <h4>Network</h4>
+          <p class="wan-headline" aria-live="polite">Loading&hellip;</p>
+        </div>
+        <div class="wan-pills" aria-live="polite">
+          <span class="wan-pill wan-pill-conn" data-state="loading">Loading&hellip;</span>
+          <span class="wan-pill wan-pill-ap" data-state="loading" hidden></span>
+          <span class="wan-pill wan-pill-warp" data-state="off" hidden></span>
+        </div>
+      </header>
+
+      <div class="wan-portal-banner" hidden role="status">
+        <strong>Hotel portal pending</strong>
+        <p>Sign in to the upstream network to finish bringing the uplink online.</p>
+        <div class="wan-portal-banner-actions">
+          <a class="wan-portal-link-btn" href="#" target="_blank" rel="noopener noreferrer">Open portal</a>
+          <code class="wan-portal-url"></code>
+        </div>
+      </div>
+
+      <div class="wan-primary" hidden>
+        <button type="button" class="btn-primary wan-primary-btn"></button>
+        <p class="wan-action-status"></p>
+      </div>
+
+      <!-- WARP egress (wgcf). Routes this box AND all AP clients through
+           Cloudflare WARP. Driven by the net daemon through the console's
+           /api/admin/warp/* proxy. Off by default; the captive-uplink gate
+           refuses to start it over a portal-intercepted link. -->
+      <div class="wan-row warp-block">
+        <div class="warp-head">
+          <span class="wan-row-label">WARP egress</span>
+        </div>
+        <p class="warp-help">Routes this box and all AP clients through Cloudflare WARP. Off by default; only starts over a non-captive uplink.</p>
+        <p class="warp-status-line">Loading&hellip;</p>
+        <p class="warp-trace-line"></p>
+        <p class="warp-gate-banner"></p>
+        <div class="warp-actions">
+          <button type="button" class="btn-primary warp-up-btn">Turn on</button>
+          <button type="button" class="btn-ghost warp-down-btn">Turn off</button>
+        </div>
+        <p class="warp-action-status" aria-live="polite"></p>
+        <div class="warp-license-row">
+          <input type="password" class="warp-license-input" placeholder="WARP+ license key (optional)" autocomplete="off">
+          <button type="button" class="btn-ghost warp-license-btn">Apply WARP+ license</button>
+        </div>
+        <p class="warp-license-status" aria-live="polite"></p>
+      </div>
+
+      <details class="wan-disclosure wan-disclosure-scan" open>
+        <summary>
+          <span class="wan-disclosure-title">Available networks</span>
+          <span class="wan-disclosure-meta wan-scan-status"></span>
+        </summary>
+        <div class="wan-disclosure-body">
+          <div class="wan-scan-controls">
+            <button type="button" class="btn-ghost wan-scan-btn">Scan</button>
+          </div>
+          <ul class="wan-scan-results" aria-live="polite"></ul>
+        </div>
+      </details>
+
+      <details class="wan-disclosure wan-disclosure-profiles">
+        <summary>
+          <span class="wan-disclosure-title">Saved profiles</span>
+          <span class="wan-disclosure-meta wan-profiles-meta"></span>
+        </summary>
+        <div class="wan-disclosure-body">
+          <ul class="wan-profiles-list" aria-live="polite"></ul>
+        </div>
+      </details>
+
+      <details class="wan-disclosure wan-disclosure-add">
+        <summary>
+          <span class="wan-disclosure-title">Add a profile</span>
+        </summary>
+        <div class="wan-disclosure-body">
+          <div class="wan-add-row">
+            <input type="text" class="wan-ssid-input" placeholder="SSID" maxlength="32" autocomplete="off">
+            <input type="password" class="wan-psk-input" placeholder="Wi-Fi password (8-63 chars)" autocomplete="new-password">
+          </div>
+          <div class="wan-band-row" role="radiogroup" aria-label="Band preference">
+            <label><input type="radio" name="wan-band" value="auto" checked> Auto</label>
+            <label><input type="radio" name="wan-band" value="bg"> 2.4 GHz</label>
+            <label><input type="radio" name="wan-band" value="a"> 5 GHz</label>
+          </div>
+          <div class="wan-add-actions">
+            <button type="button" class="btn-ghost wan-add-btn">Add</button>
+            <button type="button" class="btn-primary wan-add-and-connect-btn">Add &amp; connect</button>
+          </div>
+          <p class="wan-add-status"></p>
+        </div>
+      </details>
+
+      <details class="wan-disclosure wan-disclosure-portal">
+        <summary>
+          <span class="wan-disclosure-title">Captive portal sign-in</span>
+          <span class="wan-disclosure-meta wan-portal-meta"></span>
+        </summary>
+        <div class="wan-disclosure-body wan-portal-body">
+          <p class="wan-portal-target wan-portal-empty">Activate a profile to manage its portal credentials.</p>
+          <div class="wan-portal-form" hidden>
+            <p class="wan-portal-target"></p>
+            <div class="wan-portal-row">
+              <label class="wan-portal-field">
+                <span class="wan-portal-label">Portal type</span>
+                <select class="wan-portal-type">
+                  <option value="cisco_ise">Cisco ISE (DellEfficiency_Guest)</option>
+                  <option value="generic_form">Generic login form</option>
+                  <option value="manual">Manual (store only)</option>
+                </select>
+              </label>
+            </div>
+            <div class="wan-portal-origin-row" hidden>
+              <input type="text" class="wan-portal-origin-input" placeholder="Portal host (e.g. captive.example)" autocomplete="off" inputmode="url">
+              <p class="wan-portal-hint">Generic sign-in only POSTs credentials to this host. Leave blank to require an exact match with the live portal host.</p>
+            </div>
+            <div class="wan-add-row">
+              <input type="text" class="wan-portal-user-input" placeholder="Portal username" autocomplete="off">
+              <input type="password" class="wan-portal-pass-input" placeholder="Portal password" autocomplete="new-password">
+            </div>
+            <p class="wan-portal-note">Stored encrypted on this appliance. Credentials are never shown again; re-enter to replace them.</p>
+            <div class="wan-add-actions">
+              <button type="button" class="btn-ghost wan-portal-save-btn">Save credentials</button>
+              <button type="button" class="btn-primary wan-portal-login-btn">Sign in now</button>
+              <button type="button" class="btn-ghost wan-portal-delete-btn">Delete</button>
+            </div>
+            <p class="wan-portal-status" aria-live="polite"></p>
+          </div>
+        </div>
+      </details>
+
+      <details class="wan-disclosure wan-disclosure-advanced">
+        <summary>
+          <span class="wan-disclosure-title">Advanced</span>
+          <span class="wan-disclosure-meta wan-advanced-meta"></span>
+        </summary>
+        <div class="wan-disclosure-body wan-advanced-body">
+          <div class="wan-ifaces">
+            <div class="wan-iface wan-iface-wired">
+              <span class="wan-iface-label">Wired &middot; enP7s7</span>
+              <p class="wan-wired-line wan-iface-detail">(no data)</p>
+            </div>
+            <div class="wan-iface wan-iface-sta">
+              <span class="wan-iface-label">STA &middot; wlan_sta</span>
+              <p class="wan-wifi-line wan-iface-detail">(no data)</p>
+            </div>
+            <div class="wan-iface wan-iface-ap">
+              <span class="wan-iface-label">AP &middot; wlP9s9</span>
+              <p class="wan-ap-line wan-iface-detail">(no data)</p>
+            </div>
+          </div>
+
+          <div class="wan-row wan-prefer-row">
+            <span class="wan-row-label">Uplink preference</span>
+            <label class="wan-switch">
+              <input type="checkbox" class="wan-prefer-sta-toggle" role="switch">
+              <span class="wan-switch-track" aria-hidden="true"><span class="wan-switch-thumb"></span></span>
+              <span class="wan-switch-text">Prefer Wi-Fi over wired LAN</span>
+            </label>
+            <p class="wan-prefer-help">
+              When on, the Wi-Fi (STA) uplink wins even with a LAN cable plugged in.
+              Use this when the wired port has no internet (e.g. a crossover link).
+            </p>
+            <p class="wan-prefer-status" aria-live="polite"></p>
+          </div>
+
+          <div class="wan-row">
+            <label class="wan-row-label">Lifecycle</label>
+            <div class="wan-actions">
+              <button type="button" class="btn-ghost wan-up-btn">Bring up active</button>
+              <button type="button" class="btn-ghost wan-down-btn">Tear down</button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Provision card: a static skeleton hydrated by the ported
+         admin-provision-card.js (drives `sddc gb10 serve`). -->
+    <section class="settings-section provision-card" id="provision-card">
+      <header class="provision-header">
+        <div class="provision-header-title">
+          <h4>Provision a fresh GB10</h4>
+          <p class="provision-headline" aria-live="polite">Loading&hellip;</p>
+        </div>
+        <div class="provision-status-pills" aria-live="polite">
+          <span class="provision-pill provision-pill-server" data-state="loading">Server&hellip;</span>
+          <span class="provision-pill provision-pill-iso" data-state="loading">ISO&hellip;</span>
+          <span class="provision-pill provision-pill-clients" data-state="idle" hidden>0 client(s)</span>
+        </div>
+      </header>
+
+      <div class="provision-primary" hidden>
+        <button type="button" class="btn-primary provision-primary-btn"></button>
+        <p class="provision-action-status"></p>
+      </div>
+
+      <details class="provision-disclosure provision-disclosure-clients" hidden>
+        <summary>
+          <span class="provision-disclosure-title">In-flight provisioning</span>
+          <span class="provision-disclosure-meta provision-clients-meta"></span>
+        </summary>
+        <div class="provision-disclosure-body">
+          <ul class="provision-clients-list" aria-live="polite"></ul>
+        </div>
+      </details>
+
+      <details class="provision-disclosure provision-disclosure-events">
+        <summary>
+          <span class="provision-disclosure-title">Live events</span>
+        </summary>
+        <pre class="provision-events-log" tabindex="0"></pre>
+      </details>
+    </section>
+  </main>
+
+  <footer class="nd-footer">
+    <div class="nd-footer-inner">
+      GB10 appliance control plane &middot; <a id="main-app-link" href="https://10.42.0.1/">main app</a>
+    </div>
+  </footer>
+
+  <script src="/static/js/modal.js"></script>
+  <script src="/static/js/app.js"></script>
+  <script src="/static/js/admin-software-card.js"></script>
+  <script src="/static/js/admin-mode-panel.js"></script>
+  <script src="/static/js/admin-wan-card-render.js"></script>
+  <script src="/static/js/admin-wan-card.js"></script>
+  <script src="/static/js/admin-provision-card.js"></script>
+</body>
+</html>

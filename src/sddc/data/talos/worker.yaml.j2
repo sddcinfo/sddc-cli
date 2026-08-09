@@ -1,0 +1,68 @@
+version: v1alpha1
+debug: false
+persist: true
+machine:
+  type: worker
+  token: "{{ machine_token }}"
+  ca:
+    crt: "{{ machine_ca_crt }}"
+  network:
+    hostname: "{{ hostname }}"
+    interfaces:
+      - deviceSelector:
+          busPath: "0*"
+        addresses:
+          - "{{ ip }}/24"
+        routes:
+          - network: "0.0.0.0/0"
+            gateway: "{{ gateway }}"
+        dhcp: false
+    nameservers:
+      - "{{ dns }}"
+  kernel:
+    modules:
+      - name: drbd
+        parameters:
+          - "usermode_helper=disabled"
+      - name: drbd_transport_tcp
+  install:
+    disk: /dev/sda
+    wipe: true
+  kubelet:
+    extraArgs:
+      rotate-server-certificates: "true"
+  registries:
+    mirrors:
+      registry.k8s.io:
+        endpoints:
+          - "http://{{ gateway }}:5000"
+      quay.io:
+        endpoints:
+          - "http://{{ gateway }}:5000"
+      ghcr.io:
+        endpoints:
+          - "http://{{ gateway }}:5000"
+  time:
+    servers:
+      - time.google.com
+      - time.cloudflare.com
+      - "{{ gateway }}"
+cluster:
+  id: "{{ cluster_id }}"
+  secret: "{{ cluster_secret }}"
+  clusterName: "{{ cluster_name }}"
+  controlPlane:
+    endpoint: "https://{{ kubernetes_vip }}:6443"
+  network:
+    cni:
+      name: none
+    podSubnets:
+      - "{{ pod_subnet }}"
+    serviceSubnets:
+      - "{{ service_subnet }}"
+    dnsDomain: cluster.local
+  token: "{{ cluster_token }}"
+  ca:
+    crt: "{{ cluster_ca_crt }}"
+  proxy:
+    disabled: true

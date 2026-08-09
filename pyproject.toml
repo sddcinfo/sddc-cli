@@ -1,0 +1,115 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sddc-cli"
+version = "2.0.0"
+description = "SDDC Management CLI - BMC, Incus, Linstor, Talos, Kubernetes"
+requires-python = ">=3.14"
+dependencies = [
+    "click==8.4.2",
+    "librouteros==3.4.3",  # capped <4; librouteros 4.0 (2026-04-09) has breaking API changes, audit separately
+    "netmiko==4.6.0",
+    # Transitive via netmiko -> paramiko, which only asks for >=3.3. Named here
+    # because `pip install -e .` on an already-provisioned box leaves whatever
+    # cryptography is installed in place: appliances were sitting on 46.0.7 with
+    # PYSEC-2026-3552/3553/3554 open, and a refresh had no reason to move them.
+    "cryptography==50.0.0",
+    "cloudflare==5.2.0",
+    "PyYAML==6.0.3",
+    "huggingface-hub==1.11.0",
+    # GB10 admin console (sddc gb10 admin): an always-on host web service.
+    # BASE deps (not an extra) so every appliance install/refresh path
+    # (bootstrap.py, gb10 reinstall-cli/upgrade, the serve-wheels wheelhouse)
+    # ships them. Pinned to match meeting-scribe so a shared box stays coherent.
+    "fastapi==0.136.1",
+    "uvicorn[standard]==0.46.0",
+    "httpx==0.28.1",
+    # FastAPI form parsing: the sign-in panel POSTs a urlencoded form, so
+    # request.form() needs python-multipart (else a 500 on browser login).
+    # 0.0.31 matches meeting-scribe and clears the 0.0.29 CVEs (CVE-2026-53537..40).
+    "python-multipart==0.0.31",
+]
+# `sddc ppt` is a thin shim around the ppt-craft package living in
+# repos/ppt-craft/. Install both in the same venv:
+# pip install -e ./sddc-cli ./repos/ppt-craft
+# The shim no-ops with a friendly error if ppt-craft isn't installed.
+
+[project.optional-dependencies]
+test = ["pytest==9.0.3"]
+dev = ["ruff==0.15.10", "mypy==1.13.0"]
+# phase3 extra: translation-benchmark scoring deps. sacrebleu alone
+# lands the referenced-pair BLEU scores + back-translation agreement;
+# unbabel-comet currently pins huggingface-hub<1.0 which conflicts with
+# sddc-cli's huggingface-hub==1.11.0, so COMET scoring is deferred to
+# a future upstream release that loosens the pin. translation_benchmark.py's
+# --score-only mode gracefully degrades when COMET is absent (see
+# `_comet_score` - returns None + flagged in report).
+phase3 = [
+    "sacrebleu[ja]>=2.4.0",
+    "httpx==0.28.1",
+]
+# phase4 extra: tooling for Qwen3.6 slide A/B (scripts/phase4/slides_ab.py).
+# Pulls python-pptx so the fixture deck can be read from the sddc-cli-
+# managed interpreter without reaching into meeting-scribe's venv.
+phase4 = ["python-pptx==1.0.2", "httpx==0.28.1"]
+
+[project.scripts]
+sddc = "sddc.cli:cli"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sddc"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "RUF100", "ERA"]
+ignore = [
+    "E402",  # module-level imports not at top (intentional deferred imports in cli.py)
+    "E501",  # line length (handled by line-length = 120)
+    "B904",  # raise-without-from (pre-existing, fix separately)
+    "F841",  # unused-variable (many intentional in CLI command code)
+    "B007",  # unused-loop-control-variable (common in dict iteration)
+]
+# RUF100 flags `# noqa` directives that no longer suppress anything, so a stale
+# suppression cannot silently linger. The flake8-bandit `S` rules are not in lint
+# `select` (they are enforced separately by `sddc repo audit security`'s SAST lane,
+# `ruff --select S`), so `# noqa: S...` directives are load-bearing there but would
+# look "unused" to lint. `external` tells RUF100 to preserve them.
+external = ["S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests legitimately assign fake credentials to exercise the code paths; the
+# flake8-bandit hardcoded-password checks (used by `sddc repo audit security`)
+# are noise there.
+"tests/**" = ["S105", "S106", "S107"]
+# FastAPI's dependency-injection idiom is `param=Depends(...)` in the signature,
+# which B008 (function-call-in-default-argument) flags by design.
+"src/sddc/admin_console/app.py" = ["B008"]
+"src/sddc/admin_console/routes/*.py" = ["B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["sddc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    # Default (no marker): fast hermetic unit tests. No external tooling.
+    #
+    # iso_validation: requires sgdisk, xorriso, sbverify, qemu-system-x86_64
+    # + OVMF on PATH. Tests must skip when binaries are missing. Run via:
+    # pytest -m iso_validation
+    "iso_validation: requires ISO-validation toolchain (sgdisk, xorriso, sbverify, QEMU+OVMF)",
+    # staging_hardware: needs real BMC + IncusOS nodes. Never auto-runs;
+    # release gate only. Run via: pytest -m staging_hardware
+    "staging_hardware: requires reachable BMCs and IncusOS nodes (release gate only)",
+    # gb10: needs the real GB10 appliance (Dell Service Tag, GPU, DMI, network).
+    # Auto-skipped off-box / in CI by the conftest hook so it never fails on a runner.
+    "gb10: requires GB10 appliance hardware; auto-skipped off-box / in CI",
+    # remote_e2e: stands up a real loopback sshd to exercise the remote-support
+    # PIN gate end to end. Skips where /usr/sbin/sshd is absent (e.g. minimal CI).
+    "remote_e2e: real loopback sshd PIN-gate e2e; skips without sshd",
+]

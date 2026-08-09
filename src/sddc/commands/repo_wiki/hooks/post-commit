@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# sddc-repo-wiki-hook v1
+# Mark this repo's fleet wiki dirty + nudge the singleton worker after a commit.
+# Non-blocking and best-effort: it must never delay or fail the commit.
+#
+# git exports GIT_DIR / GIT_INDEX_FILE / GIT_WORK_TREE into this hook's env for
+# THIS repo; unset them so the worker's git calls against other checkouts are not
+# poisoned by this repo's context (the worker also scrubs them as a backstop).
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_COMMON_DIR GIT_NAMESPACE GIT_OBJECT_DIRECTORY
+command -v sddc >/dev/null 2>&1 || exit 0
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+repo="$(basename "$top")"
+[ -n "$repo" ] || exit 0
+# --detach marks dirty, spawns the worker in the background, and returns at once.
+sddc repo wiki regen "$repo" --detach >/dev/null 2>&1 || true
+exit 0

@@ -1,0 +1,42 @@
+# sddc.relationships.* - typed edges in the topology graph.
+relationship_types:
+
+  sddc.relationships.HostedOnNode:
+    derived_from: cloudify.relationships.contained_in
+    description: |
+      Source is hosted on a sddc.nodes.hardware.* target. Used for OS
+      and Talos VM placement.
+
+  sddc.relationships.BootsFrom:
+    derived_from: cloudify.relationships.depends_on
+    description: |
+      Source OS boots via the target BMC's virtual media or PXE. Used
+      to constrain firmware-update / RAID-config sequencing relative
+      to OS install.
+
+  sddc.relationships.MountsLinstor:
+    derived_from: cloudify.relationships.connected_to
+    description: |
+      Source K8s/cluster consumes the target sddc.nodes.storage.LinstorPool
+      via Piraeus CSI.
+
+  sddc.relationships.SchedulesOnQueue:
+    derived_from: cloudify.relationships.depends_on
+    description: |
+      Source workload is scheduled by the target GPUScheduler against a
+      named queue (queue selector lives on the source's properties).
+
+  sddc.relationships.RoutesThrough:
+    derived_from: cloudify.relationships.depends_on
+    description: |
+      Source consumption blueprint references the target shared
+      service (e.g. InferenceStack RoutesThrough GPUScheduler).
+
+  sddc.relationships.PersistsOn:
+    derived_from: cloudify.relationships.connected_to
+    description: |
+      Source's PVCs land on the target storage class. Storage tier
+      selection (linstor-replicated vs linstor-fast-1r) is a property
+      on the relationship, not on the source.
+    properties:
+      storage_class: { type: string, default: linstor-replicated }

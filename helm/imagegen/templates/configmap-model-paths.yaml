@@ -1,0 +1,19 @@
+{{- /*
+ComfyUI's model-path map, owned by the chart rather than baked into the image.
+
+It used to live only in images/imagegen/extra_model_paths.yaml, so adding a model
+category (the missing model_patches, which left ModelPatchLoader permanently empty
+and SUPIRApply unusable) meant rebuilding a 28 GB image to change six lines. Mounted
+from here it is a values edit plus a pod roll, and the image keeps its own copy as
+the fallback for anyone running the container outside this chart.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "imagegen.name" . }}-model-paths
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "imagegen.labels" . | nindent 4 }}
+data:
+  extra_model_paths.yaml: |
+{{ .Values.extraModelPaths | trim | indent 4 }}

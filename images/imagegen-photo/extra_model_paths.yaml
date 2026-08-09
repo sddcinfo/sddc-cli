@@ -1,0 +1,16 @@
+# Point every ComfyUI model category at the chart's /models hostPath (populated
+# by `sddc imagegen models pull`). ComfyUI scans each category dir RECURSIVELY,
+# so pointing them all at /models means the Comfy-Org split_files/ layout
+# (split_files/diffusion_models, /text_encoders, /vae) is discovered as-is,
+# without rearranging files. A file shows up under several categories, which is
+# harmless for a quality-eval PoC (you pick the right file in the workflow).
+comfyui:
+  base_path: /models
+  is_default: true
+  checkpoints: .
+  diffusion_models: .
+  text_encoders: .
+  clip: .
+  vae: .
+  loras: .
+  upscale_models: .

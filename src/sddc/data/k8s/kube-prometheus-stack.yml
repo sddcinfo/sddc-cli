@@ -1,0 +1,326 @@
+---
+# Comprehensive monitoring stack with Prometheus, Grafana, and AlertManager
+# Uses linstor-replicated StorageClass instead of proxmox-rbd
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+---
+# Grafana admin credentials
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-admin-credentials
+  namespace: monitoring
+type: Opaque
+stringData:
+  admin-user: admin
+  admin-password: "__GRAFANA_ADMIN_PASSWORD__"  # sddc-precommit: ignore  -- template placeholder
+---
+# Kube-Prometheus-Stack via ArgoCD
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    targetRevision: 65.8.1
+    chart: kube-prometheus-stack
+    helm:
+      values: |
+        nameOverride: ""
+        fullnameOverride: ""
+
+        prometheus:
+          prometheusSpec:
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: linstor-replicated
+                  accessModes: ["ReadWriteOnce"]
+                  resources:
+                    requests:
+                      storage: 100Gi
+            retention: 30d
+            retentionSize: 90GB
+            resources:
+              requests:
+                cpu: 500m
+                memory: 2Gi
+              limits:
+                cpu: 2000m
+                memory: 8Gi
+            replicas: 2
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            probeSelectorNilUsesHelmValues: false
+            secrets:
+            - kube-etcd-client-certs
+            - incus-client-certs
+            externalLabels:
+              cluster: sddc-k8s
+              environment: production
+            additionalScrapeConfigs:
+            # Incus hosts run immutable IncusOS (no node_exporter
+            # possible) - scrape Incus's native Prometheus endpoint with
+            # the Incus client cert instead. Gives host CPU/mem/disk/net
+            # + per-instance metrics with zero on-host install.
+            - job_name: 'incus-hosts'
+              scheme: https
+              metrics_path: '/1.0/metrics'
+              tls_config:
+                insecure_skip_verify: true
+                cert_file: /etc/prometheus/secrets/incus-client-certs/client.crt
+                key_file: /etc/prometheus/secrets/incus-client-certs/client.key
+              static_configs:
+              - targets:
+                - '10.10.1.21:8443'
+                - '10.10.1.22:8443'
+                - '10.10.1.23:8443'
+                - '10.10.1.24:8443'
+              scrape_interval: 30s
+              scrape_timeout: 15s
+            - job_name: 'bare-metal-mgmt'
+              static_configs:
+              - targets: ['10.10.1.1:9100']
+              metrics_path: '/metrics'
+              scrape_interval: 30s
+              scrape_timeout: 10s
+            - job_name: 'linstor-controller'
+              static_configs:
+              - targets: ['__LINSTOR_SCRAPE_TARGET__']
+              metrics_path: '/metrics'
+              scrape_interval: 30s
+              scrape_timeout: 15s
+            - job_name: 'blackbox-https'
+              metrics_path: /probe
+              params:
+                module: [http_2xx_tls]
+              static_configs:
+              - targets: __BLACKBOX_HTTPS_TARGETS__
+              relabel_configs:
+              - source_labels: [__address__]
+                target_label: __param_target
+              - source_labels: [__param_target]
+                target_label: instance
+              - target_label: __address__
+                replacement: blackbox-exporter.monitoring.svc:9115
+              scrape_interval: 60s
+            - job_name: 'blackbox-icmp'
+              metrics_path: /probe
+              params:
+                module: [icmp]
+              static_configs:
+              - targets: __BLACKBOX_ICMP_TARGETS__
+              relabel_configs:
+              - source_labels: [__address__]
+                target_label: __param_target
+              - source_labels: [__param_target]
+                target_label: instance
+              - target_label: __address__
+                replacement: blackbox-exporter.monitoring.svc:9115
+              scrape_interval: 60s
+            - job_name: 'blackbox-dns'
+              metrics_path: /probe
+              params:
+                module: [dns_udp]
+              static_configs:
+              - targets: __BLACKBOX_DNS_TARGETS__
+              relabel_configs:
+              - source_labels: [__address__]
+                target_label: __param_target
+              - source_labels: [__param_target]
+                target_label: instance
+              - target_label: __address__
+                replacement: blackbox-exporter.monitoring.svc:9115
+              scrape_interval: 120s
+            - job_name: 'snmp-mikrotik'
+              metrics_path: /snmp
+              params:
+                module: [mikrotik]
+                auth: [mikrotik_v3]
+              static_configs:
+              - targets: ['__MIKROTIK_HOST__']
+              relabel_configs:
+              - source_labels: [__address__]
+                target_label: __param_target
+              - source_labels: [__param_target]
+                target_label: instance
+              - target_label: __address__
+                replacement: snmp-exporter.monitoring.svc:9116
+              scrape_interval: 60s
+              scrape_timeout: 30s
+            - job_name: 'ipmi'
+              metrics_path: /ipmi
+              params:
+                module: [default]
+              static_configs:
+              - targets: __BMC_IP_TARGETS__
+              relabel_configs:
+              - source_labels: [__address__]
+                target_label: __param_target
+              - source_labels: [__param_target]
+                target_label: instance
+              - target_label: __address__
+                replacement: ipmi-exporter.monitoring.svc:9290
+              scrape_interval: 300s
+              scrape_timeout: 60s
+
+        grafana:
+          enabled: true
+          # RWO linstor PVC + RollingUpdate deadlocks (new pod can't
+          # attach the volume the old pod holds). Recreate terminates
+          # the old pod first - required for any restart/upgrade/pw change.
+          deploymentStrategy:
+            type: Recreate
+          admin:
+            existingSecret: grafana-admin-credentials
+            userKey: admin-user
+            passwordKey: admin-password
+          persistence:
+            enabled: true
+            storageClassName: linstor-replicated
+            size: 20Gi
+            accessModes:
+            - ReadWriteOnce
+          service:
+            type: LoadBalancer
+            port: 80
+            targetPort: 3000
+            annotations:
+              metallb.universe.tf/loadBalancerIPs: "10.10.1.50"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          grafana.ini:
+            server:
+              domain: grafana.apps.sddc.info
+              root_url: http://grafana.apps.sddc.info/
+            users:
+              allow_sign_up: false
+              auto_assign_org: true
+              auto_assign_org_role: Viewer
+            auth.anonymous:
+              enabled: false
+            analytics:
+              reporting_enabled: false
+              check_for_updates: false
+          defaultDashboardsEnabled: true
+          defaultDashboardsTimezone: UTC
+          dashboardProviders:
+            dashboardproviders.yaml:
+              apiVersion: 1
+              providers:
+              - name: 'default'
+                orgId: 1
+                folder: ''
+                type: file
+                disableDeletion: false
+                editable: true
+                options:
+                  path: /var/lib/grafana/dashboards/default
+              - name: 'infrastructure'
+                orgId: 1
+                folder: 'Infrastructure'
+                type: file
+                disableDeletion: false
+                editable: true
+                options:
+                  path: /var/lib/grafana/dashboards/infrastructure
+          sidecar:
+            dashboards:
+              enabled: true
+              label: grafana_dashboard
+              labelValue: "1"
+              folder: /tmp/dashboards
+              searchNamespace: ALL
+            datasources:
+              enabled: true
+              label: grafana_datasource
+              labelValue: "1"
+
+        alertmanager:
+          enabled: true
+          alertmanagerSpec:
+            alertmanagerConfigSelector:
+              matchLabels:
+                release: kube-prometheus-stack
+            alertmanagerConfigMatcherStrategy:
+              type: None
+            storage:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: linstor-replicated
+                  accessModes: ["ReadWriteOnce"]
+                  resources:
+                    requests:
+                      storage: 10Gi
+            replicas: 2
+            resources:
+              requests:
+                cpu: 100m
+                memory: 128Mi
+              limits:
+                cpu: 500m
+                memory: 512Mi
+            service:
+              type: LoadBalancer
+              port: 9093
+              annotations:
+                metallb.universe.tf/loadBalancerIPs: "10.10.1.51"
+
+        nodeExporter:
+          enabled: true
+        kubeStateMetrics:
+          enabled: true
+        kubeApiServer:
+          enabled: true
+        kubeControllerManager:
+          enabled: true
+        kubeScheduler:
+          enabled: true
+        kubeProxy:
+          enabled: false
+        kubeEtcd:
+          enabled: true
+          serviceMonitor:
+            scheme: https
+            insecureSkipVerify: false
+            caFile: /etc/prometheus/secrets/kube-etcd-client-certs/ca.crt
+            certFile: /etc/prometheus/secrets/kube-etcd-client-certs/healthcheck-client.crt
+            keyFile: /etc/prometheus/secrets/kube-etcd-client-certs/healthcheck-client.key
+        kubelet:
+          enabled: true
+          serviceMonitor:
+            cAdvisorMetricRelabelings:
+            - sourceLabels: [__name__]
+              regex: 'container_cpu_usage_seconds_total|container_memory_usage_bytes'
+              action: drop
+        prometheusOperator:
+          enabled: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true

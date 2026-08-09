@@ -1,0 +1,10 @@
+---
+# LinstorCluster CR pointing to external Linstor controller
+# The controller runs as an Incus container, not inside K8s
+apiVersion: piraeus.io/v1
+kind: LinstorCluster
+metadata:
+  name: linstorcluster
+spec:
+  externalController:
+    url: http://10.10.1.122:3370

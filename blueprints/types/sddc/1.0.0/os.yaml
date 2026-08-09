@@ -1,0 +1,83 @@
+# sddc.nodes.os.* - operating system layer on top of hardware.
+
+node_types:
+
+  sddc.nodes.os.IncusHost:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      IncusOS host that participates in the sddc-cluster. Manages
+      cluster certs, network bridges, and is the substrate for Talos
+      VMs + the LINSTOR controller container.
+    properties:
+      cluster_name:        { type: string }
+      management_subnet:   { type: string }
+      storage_subnet:      { type: string, required: false }
+    requirements:
+      - host:
+          capability: tosca.capabilities.Compute
+          relationship: sddc.relationships.HostedOnNode
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-os.incus.create }
+        configure: { implementation: sddc-os.incus.configure }
+        start:     { implementation: sddc-os.incus.start }
+        delete:    { implementation: sddc-os.incus.delete }
+
+  sddc.nodes.os.TalosNode:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      Talos Linux VM/node - control-plane or worker. Talos system
+      extensions (DRBD) pinned via factory schematic.
+    properties:
+      role:
+        type: string
+        constraints: [{valid_values: [controlplane, worker]}]
+      replicas:        { type: integer, default: 1 }
+      cpu:             { type: integer, default: 4 }
+      memory:          { type: string,  default: 8GiB }
+      disk:            { type: string,  default: 32GiB }
+      talos_version:   { type: string }
+      kubernetes_vip:  { type: string, required: false }
+    requirements:
+      - host:
+          capability: tosca.capabilities.Compute
+          relationship: sddc.relationships.HostedOnNode
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-os.talos.create }
+        configure: { implementation: sddc-os.talos.configure }
+        start:     { implementation: sddc-os.talos.start }
+        delete:    { implementation: sddc-os.talos.delete }
+      Diagnostics:
+        backup:    { implementation: sddc-os.talos.backup }
+
+  sddc.nodes.os.CoreOSNode:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      Fedora CoreOS node for OKD cluster. Ignition-driven install.
+    properties:
+      role:           { type: string, constraints: [{valid_values: [controlplane, worker]}] }
+      ignition_ref:   { type: string, required: false }
+      mco_role:       { type: string, required: false }
+    requirements:
+      - host:
+          capability: tosca.capabilities.Compute
+          relationship: sddc.relationships.HostedOnNode
+    interfaces:
+      Standard:
+        create:    { implementation: sddc-os.coreos.create }
+        configure: { implementation: sddc-os.coreos.configure }
+        delete:    { implementation: sddc-os.coreos.delete }
+
+  sddc.nodes.os.GB10HostOS:
+    derived_from: tosca.nodes.SoftwareComponent
+    description: |
+      Existing Linux host on GB10 (Ubuntu/DGX OS). No reinstall -
+      configure-only path. Used by AI-Factory-in-a-box.
+    requirements:
+      - host:
+          capability: tosca.capabilities.Compute
+          relationship: sddc.relationships.HostedOnNode
+    interfaces:
+      Standard:
+        configure: { implementation: sddc-os.gb10host.configure }

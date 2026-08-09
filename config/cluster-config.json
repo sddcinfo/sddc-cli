@@ -1,0 +1,377 @@
+{
+  "default_cluster": "lab-current",
+  "clusters": {
+    "lab-current": {
+      "cluster": {
+        "name": "sddc-cluster",
+        "domain": "sddc.info",
+        "gateway": "10.10.1.1",
+        "dns": "10.10.1.1"
+      },
+      "networks": {
+        "management": {
+          "subnet": "10.10.1.0/24",
+          "gateway": "10.10.1.1",
+          "mtu": 1500
+        },
+        "storage": {
+          "subnet": "10.10.2.0/24",
+          "mtu": 9000
+        }
+      },
+      "incus": {
+        "api_port": 8443,
+        "cluster_name": "sddc-cluster",
+        "storage_pool": "linstor-pool"
+      },
+      "linstor": {
+        "controller_container": "linstor-controller",
+        "controller_ip": "10.10.1.122",
+        "controller_port": 3370,
+        "storage_pool_name": "nvme-pool",
+        "resource_group": "linstor-pool",
+        "replica_count": 2,
+        "zfs_pool": "nvme",
+        "zfs_volume": "linstor"
+      },
+      "kubernetes": {
+        "cluster_name": "sddc-k8s",
+        "vip": "10.10.1.30",
+        "api_port": 6443,
+        "pod_subnet": "10.244.0.0/16",
+        "service_subnet": "10.96.0.0/12"
+      },
+      "vms": {
+        "control_plane": [
+          {
+            "name": "k8s-control-1",
+            "host": "node1",
+            "ip": "10.10.1.31",
+            "cpu": 4,
+            "memory": "8GB",
+            "disk": "32GB"
+          },
+          {
+            "name": "k8s-control-2",
+            "host": "node2",
+            "ip": "10.10.1.32",
+            "cpu": 4,
+            "memory": "8GB",
+            "disk": "32GB"
+          },
+          {
+            "name": "k8s-control-3",
+            "host": "node3",
+            "ip": "10.10.1.33",
+            "cpu": 4,
+            "memory": "8GB",
+            "disk": "32GB"
+          }
+        ],
+        "workers": [
+          {
+            "name": "k8s-worker-1",
+            "host": "node1",
+            "ip": "10.10.1.40",
+            "cpu": 6,
+            "memory": "16GB",
+            "disk": "64GB"
+          },
+          {
+            "name": "k8s-worker-2",
+            "host": "node2",
+            "ip": "10.10.1.41",
+            "cpu": 6,
+            "memory": "16GB",
+            "disk": "64GB"
+          },
+          {
+            "name": "k8s-worker-3",
+            "host": "node3",
+            "ip": "10.10.1.42",
+            "cpu": 6,
+            "memory": "16GB",
+            "disk": "64GB"
+          },
+          {
+            "name": "k8s-worker-4",
+            "host": "node4",
+            "ip": "10.10.1.43",
+            "cpu": 6,
+            "memory": "16GB",
+            "disk": "64GB"
+          }
+        ]
+      },
+      "metallb": {
+        "pool_start": "10.10.1.50",
+        "pool_end": "10.10.1.79",
+        "ingress_ip": "10.10.1.60",
+        "grafana_ip": "10.10.1.50",
+        "alertmanager_ip": "10.10.1.51"
+      },
+      "bmc": {
+        "hosts": [
+          {"hostname": "console-node1", "ip": "10.10.1.11"},
+          {"hostname": "console-node2", "ip": "10.10.1.12"},
+          {"hostname": "console-node3", "ip": "10.10.1.13"},
+          {"hostname": "console-node4", "ip": "10.10.1.14"}
+        ]
+      },
+      "observability": {
+        "probes": {
+          "icmp_enabled": true,
+          "https": [
+            "https://grafana.apps.sddc.info",
+            "https://prometheus.apps.sddc.info",
+            "https://alertmanager.apps.sddc.info"
+          ],
+          "dns": ["grafana.apps.sddc.info", "argocd.apps.sddc.info"],
+          "icmp": ["10.10.1.11", "10.10.1.12", "10.10.1.13", "10.10.1.14", "10.10.1.30"]
+        }
+      },
+      "talos": {
+        "version": "v1.13.0",
+        "kubernetes_version": "v1.36.0",
+        "airgap_mode": "disabled",
+        "schematic": {
+          "id": "",
+          "extensions": ["ghcr.io/siderolabs/drbd:9.3.1-v1.13.0"],
+          "overlays": []
+        },
+        "preload_images": [
+          {"ref": "registry.k8s.io/kube-apiserver:v1.36.0", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/kube-controller-manager:v1.36.0", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/kube-scheduler:v1.36.0", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/kube-proxy:v1.36.0", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/coredns/coredns:v1.14.2", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/etcd:3.6.9-0", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/pause:3.10.1", "namespace": "cri", "digest": ""}
+        ]
+      },
+      "images": {
+        "incus_os_iso": "/var/www/html/images/incus-os-base.iso",
+        "talos_image": "/var/www/html/images/talos-nocloud-amd64.raw",
+        "http_base": "http://10.10.1.1/images"
+      },
+      "credentials": {
+        "redfish_file": "~/.redfish_credentials",
+        "ssh_key": "~/.ssh/sysadmin_automation_key",
+        "incus_cert": "~/.config/incus/client.crt",
+        "incus_key": "~/.config/incus/client.key"
+      },
+      "provisioning": {
+        "server": "10.10.1.1",
+        "dir": "/var/www/html/provisioning/incusos",
+        "image_dir": "/var/www/html/images",
+        "mirror_dir": "/var/www/html/incusos-mirror"
+      },
+      "mikrotik": {
+        "host": "10.10.1.3",
+        "username": "admin",
+        "api_port": 8728,
+        "ssh_port": 22
+      },
+      "website": {
+        "dir": "~/sddcinfo/repos/website",
+        "deploy_url": "https://sddc.info"
+      }
+    },
+    "dap-staging": {
+      "cluster": {
+        "name": "sddc-dap-staging",
+        "domain": "sddc.info",
+        "gateway": "10.10.1.1",
+        "dns": "10.10.1.1"
+      },
+      "networks": {
+        "management": {
+          "subnet": "10.10.1.0/24",
+          "gateway": "10.10.1.1",
+          "mtu": 1500
+        },
+        "storage": {
+          "subnet": "10.10.2.0/24",
+          "mtu": 9000
+        }
+      },
+      "incus": {
+        "api_port": 8443,
+        "cluster_name": "sddc-cluster",
+        "storage_pool": "linstor-pool"
+      },
+      "linstor": {
+        "controller_container": "linstor-controller",
+        "controller_ip": "10.10.1.122",
+        "controller_port": 3370,
+        "storage_pool_name": "nvme-pool",
+        "resource_group": "linstor-pool",
+        "replica_count": 1,
+        "zfs_pool": "nvme",
+        "zfs_volume": "linstor"
+      },
+      "kubernetes": {
+        "cluster_name": "sddc-dap-k8s",
+        "vip": "10.10.1.130",
+        "api_port": 6443,
+        "pod_subnet": "10.245.0.0/16",
+        "service_subnet": "10.97.0.0/12"
+      },
+      "vms": {
+        "control_plane": [
+          {
+            "name": "k8s-dap-control-1",
+            "host": "node1",
+            "ip": "10.10.1.131",
+            "cpu": 4,
+            "memory": "8GB",
+            "disk": "32GB"
+          },
+          {
+            "name": "k8s-dap-control-2",
+            "host": "node2",
+            "ip": "10.10.1.132",
+            "cpu": 4,
+            "memory": "8GB",
+            "disk": "32GB"
+          },
+          {
+            "name": "k8s-dap-control-3",
+            "host": "node3",
+            "ip": "10.10.1.133",
+            "cpu": 4,
+            "memory": "8GB",
+            "disk": "32GB"
+          }
+        ],
+        "workers": [
+          {
+            "name": "k8s-dap-worker-1",
+            "host": "node1",
+            "ip": "10.10.1.140",
+            "cpu": 8,
+            "memory": "24GB",
+            "disk": "256GB"
+          },
+          {
+            "name": "k8s-dap-worker-2",
+            "host": "node2",
+            "ip": "10.10.1.141",
+            "cpu": 8,
+            "memory": "24GB",
+            "disk": "256GB"
+          },
+          {
+            "name": "k8s-dap-worker-3",
+            "host": "node3",
+            "ip": "10.10.1.142",
+            "cpu": 8,
+            "memory": "24GB",
+            "disk": "256GB"
+          },
+          {
+            "name": "k8s-dap-worker-4",
+            "host": "node4",
+            "ip": "10.10.1.143",
+            "cpu": 8,
+            "memory": "24GB",
+            "disk": "256GB"
+          },
+          {
+            "name": "k8s-dap-worker-5",
+            "host": "node1",
+            "ip": "10.10.1.144",
+            "cpu": 8,
+            "memory": "24GB",
+            "disk": "256GB"
+          }
+        ]
+      },
+      "metallb": {
+        "pool_start": "10.10.1.80",
+        "pool_end": "10.10.1.99",
+        "ingress_ip": "10.10.1.80",
+        "nginx_ingress_ip": "10.10.1.80",
+        "istio_ingress_ip": "10.10.1.81",
+        "portal_ip": "10.10.1.82",
+        "registry_ip": "10.10.1.85",
+        "grafana_ip": "10.10.1.86",
+        "alertmanager_ip": "10.10.1.87"
+      },
+      "dnsmasq_external_listen": {
+        "address": "192.168.1.11",
+        "interface": "enp1s0"
+      },
+      "bmc": {
+        "hosts": [
+          {"hostname": "console-node1", "ip": "10.10.1.11"},
+          {"hostname": "console-node2", "ip": "10.10.1.12"},
+          {"hostname": "console-node3", "ip": "10.10.1.13"},
+          {"hostname": "console-node4", "ip": "10.10.1.14"}
+        ]
+      },
+      "observability": {
+        "remote_prom": {
+          "host": "prometheus-dap-staging.sddc.info",
+          "allow_source_ranges": ["10.10.1.0/24"]
+        },
+        "probes": {
+          "icmp_enabled": true,
+          "https": [
+            "https://dap-orchestrator.sddc.info",
+            "https://dap-portal.sddc.info",
+            "https://registry.sddc.info"
+          ],
+          "dns": ["dap-orchestrator.sddc.info", "registry.sddc.info"],
+          "icmp": ["10.10.1.11", "10.10.1.12", "10.10.1.13", "10.10.1.14", "10.10.1.130"]
+        }
+      },
+      "talos": {
+        "version": "v1.12.3",
+        "kubernetes_version": "v1.34.3",
+        "airgap_mode": "disabled",
+        "schematic": {
+          "id": "",
+          "extensions": ["ghcr.io/siderolabs/drbd:9.3.1-v1.12.3"],
+          "overlays": []
+        },
+        "preload_images": [
+          {"ref": "registry.k8s.io/kube-apiserver:v1.34.3", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/kube-controller-manager:v1.34.3", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/kube-scheduler:v1.34.3", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/kube-proxy:v1.34.3", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/coredns/coredns:v1.12.0", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/etcd:3.6.4-0", "namespace": "cri", "digest": ""},
+          {"ref": "registry.k8s.io/pause:3.10", "namespace": "cri", "digest": ""}
+        ]
+      },
+      "images": {
+        "incus_os_iso": "/var/www/html/images/incus-os-base.iso",
+        "talos_image": "/var/www/html/images/talos-dap-staging-nocloud-amd64.raw",
+        "http_base": "http://10.10.1.1/images"
+      },
+      "credentials": {
+        "redfish_file": "~/.redfish_credentials",
+        "ssh_key": "~/.ssh/sysadmin_automation_key",
+        "incus_cert": "~/.config/incus/client.crt",
+        "incus_key": "~/.config/incus/client.key"
+      },
+      "provisioning": {
+        "server": "10.10.1.1",
+        "dir": "/var/www/html/provisioning/incusos",
+        "image_dir": "/var/www/html/images",
+        "mirror_dir": "/var/www/html/incusos-mirror"
+      },
+      "mikrotik": {
+        "host": "10.10.1.3",
+        "username": "admin",
+        "api_port": 8728,
+        "ssh_port": 22
+      },
+      "website": {
+        "dir": "~/sddcinfo/repos/website",
+        "deploy_url": "https://sddc.info"
+      }
+    }
+  }
+}

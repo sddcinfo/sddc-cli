@@ -1,0 +1,39 @@
+---
+# Namespaced Alertmanager routing (consumed via alertmanagerConfigSelector
+# release=kube-prometheus-stack). Default route = the "null" receiver so
+# a missing owner endpoint never blocks deploy; `sddc monitoring
+# deploy-rules` swaps the default to "webhook" and injects the URL from
+# the age store when ALERTMANAGER_WEBHOOK_URL is set.
+apiVersion: monitoring.coreos.com/v1
+kind: AlertmanagerConfig
+metadata:
+  name: sddc-alertmanager-config
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  route:
+    receiver: "null"
+    groupBy: ["alertname", "cluster"]
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 4h
+    routes:
+    - receiver: "null"
+      matchers:
+      - name: severity
+        value: none
+  receivers:
+  - name: "null"
+  - name: webhook
+    webhookConfigs:
+    - url: __ALERTMANAGER_WEBHOOK__
+      sendResolved: true
+  inhibitRules:
+  - sourceMatch:
+    - name: severity
+      value: critical
+    targetMatch:
+    - name: severity
+      value: warning
+    equal: ["node", "instance"]

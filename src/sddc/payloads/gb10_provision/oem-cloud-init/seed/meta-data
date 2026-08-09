@@ -1,0 +1,2 @@
+instance-id: gb10-meeting-scribe-oem-seed-01
+local-hostname: ${HOSTNAME}

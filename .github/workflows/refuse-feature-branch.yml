@@ -1,0 +1,21 @@
+name: Refuse feature/* push
+# Redundant safety net behind the server-side ruleset
+# (scripts/install-dev-branch-ruleset.py). Policy: every push lands on dev;
+# PR dev → main is the ship path. No feature/* / feat/* branches.
+on:
+  push:
+    branches:
+      - "feature/*"
+      - "feat/*"
+  workflow_dispatch:
+jobs:
+  refuse:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail with explanation
+        run: |
+          echo "::error::A push to ${GITHUB_REF} bypassed the repository ruleset."
+          echo "::error::feature/* + feat/* branches are forbidden by convention."
+          echo "::error::Land work on dev; ship to main via PR."
+          echo "::error::Re-install the server-side block: python scripts/install-dev-branch-ruleset.py"
+          exit 1

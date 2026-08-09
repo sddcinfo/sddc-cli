@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Branch policy + full check set. dev: pushable. main: PR-only (SDDC_PUSH_MAIN=1
+# to override). feature/* + feat/*: refused (SDDC_PUSH_FEATURE=1 to override).
+set -u
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+ZERO_SHA="0000000000000000000000000000000000000000"
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$ZERO_SHA" ] && continue
+  case "$remote_ref" in
+    refs/heads/feature/*|refs/heads/feat/*)
+      if [ "${SDDC_PUSH_FEATURE:-}" != "1" ]; then
+        echo "refusing ${remote_ref}: land work on dev; ship dev → main via PR." >&2
+        exit 1
+      fi
+      ;;
+    refs/heads/main)
+      if [ "${SDDC_PUSH_MAIN:-}" != "1" ]; then
+        echo "refusing direct push to main: update via PR from dev." >&2
+        exit 1
+      fi
+      ;;
+  esac
+done
+
+exec python3 "${repo_root}/scripts/run_checks.py" --stage ci

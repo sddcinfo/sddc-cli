@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "repo-wiki.name" . }}-nginx
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "repo-wiki.labels" . | nindent 4 }}
+data:
+  default.conf: |
+    server {
+        listen 80;
+        server_name _;
+        # Docroot is the `current` symlink inside the parent mount; swapping it
+        # (atomic rename) repoints the site with no pod restart.
+        root /srv/current;
+        index index.html;
+        # Liveness/readiness target: always 200 once nginx is up, so the pod is
+        # Ready even before the first wiki publish populates `current`.
+        location = /healthz {
+            return 200 'ok';
+            add_header Content-Type text/plain;
+        }
+        location / {
+            try_files $uri $uri/ $uri.html /index.html;
+        }
+    }

@@ -1,0 +1,59 @@
+{
+  "ssh_keys": {
+    "root": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPBG18KoYrX7WQA9FQGOZhLgsgpALC2TNGnWxswPJgYZ root@mgmt"
+  },
+  "nodes": [
+    {
+      "hostname": "console-node1",
+      "console_ip": "10.10.1.11",
+      "console_mac": "ac:1f:6b:6c:58:31",
+      "os_ip": "10.10.1.21",
+      "os_mac": "ac:1f:6b:6c:5a:76",
+      "os_hostname": "node1",
+      "storage_ip": "10.10.2.21",
+      "storage_mac": "ac:1f:6b:6c:5d:5c",
+      "boot_disk": "sda",
+      "boot_disk_id": "ata-SuperMicro_SSD_SMC0515D93017CHK2200",
+      "ceph_ip": "10.10.2.21"
+    },
+    {
+      "hostname": "console-node2",
+      "console_ip": "10.10.1.12",
+      "console_mac": "ac:1f:6b:6c:58:06",
+      "os_ip": "10.10.1.22",
+      "os_mac": "ac:1f:6b:6c:5a:6c",
+      "os_hostname": "node2",
+      "storage_ip": "10.10.2.22",
+      "storage_mac": "ac:1f:6b:6c:5d:52",
+      "boot_disk": "sda",
+      "boot_disk_id": "wwn-0x515d94317c000094",
+      "ceph_ip": "10.10.2.22"
+    },
+    {
+      "hostname": "console-node3",
+      "console_ip": "10.10.1.13",
+      "console_mac": "ac:1f:6b:6c:58:2c",
+      "os_ip": "10.10.1.23",
+      "os_mac": "ac:1f:6b:6c:5a:20",
+      "os_hostname": "node3",
+      "storage_ip": "10.10.2.23",
+      "storage_mac": "ac:1f:6b:6c:5d:06",
+      "boot_disk": "sda",
+      "boot_disk_id": "ata-SuperMicro_SSD_SMC0515D92517CE72169",
+      "ceph_ip": "10.10.2.23"
+    },
+    {
+      "hostname": "console-node4",
+      "console_ip": "10.10.1.14",
+      "console_mac": "ac:1f:6b:6c:58:0a",
+      "os_ip": "10.10.1.24",
+      "os_mac": "ac:1f:6b:6c:5a:28",
+      "os_hostname": "node4",
+      "storage_ip": "10.10.2.24",
+      "storage_mac": "ac:1f:6b:6c:5d:0e",
+      "boot_disk": "sda",
+      "boot_disk_id": "ata-SuperMicro_SSD_SMC0515D92517CEF2278",
+      "ceph_ip": "10.10.2.24"
+    }
+  ]
+}

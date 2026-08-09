@@ -1,0 +1,94 @@
+/* --- Mode panel (the one mode surface: switcher | active-mode detail) ------ */
+
+.mode-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-lg);
+  align-items: start;
+}
+
+.mode-list { min-width: 0; }
+
+.mode-detail {
+  min-width: 0;
+  border-left: 1px solid var(--color-border-dim);
+  padding-left: var(--space-lg);
+}
+
+@media (max-width: 900px) {
+  .mode-split { grid-template-columns: 1fr; }
+  .mode-detail { border-left: 0; padding-left: 0; padding-top: var(--space-md); border-top: 1px solid var(--color-border-dim); }
+}
+
+/* The switcher + detail lists are <ul class="system-backends">; admin.css only
+   styles those under the dead #system-card, so give them the column + gap here
+   (else every row stacks with no spacing). */
+.mode-list .system-backends,
+.mode-detail .system-backends {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Switcher rows: label + description left, pill/button right, each a card. */
+.mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: .45rem .6rem;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-dim);
+  border-radius: 8px;
+}
+
+.mode-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mode-row-label {
+  font-weight: 600;
+  font-size: .82rem;
+  color: var(--color-text-primary);
+}
+
+.mode-row-desc {
+  color: var(--color-text-muted);
+  font-size: .72rem;
+  line-height: 1.3;
+}
+
+.mode-row-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+}
+
+.mode-row-action > button {
+  padding: .3rem .7rem;
+  font-size: .76rem;
+}
+
+/* Repair sits below the list; the switching note above it. */
+.mode-list .wan-add-actions { margin-top: var(--space-md); }
+.mode-list .remote-hint { margin: var(--space-sm) 0 0; }
+
+.mode-detail-title {
+  font-weight: 600;
+  letter-spacing: .05em;
+  color: var(--color-text-secondary);
+  margin: 0 0 4px;
+}
+
+/* The active-mode description under the title, and the tail action buttons. */
+.mode-detail > .remote-hint { margin: 0 0 var(--space-sm); }
+.mode-detail .system-backends { margin-bottom: var(--space-sm); }
+.mode-detail .wan-add-actions { margin-top: var(--space-sm); }
+

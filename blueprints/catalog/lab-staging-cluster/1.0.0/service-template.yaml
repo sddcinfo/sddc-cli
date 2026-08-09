@@ -1,0 +1,88 @@
+tosca_definitions_version: cloudify_dsl_1_3
+description: |
+  Lab-tier minimum-viable cluster: ONE Supermicro hardware node + Talos
+  + LINSTOR + a single K8s control-plane VM. Used for Phase 1 verification
+  before any blueprint touches production. tier=lab is enforced.
+
+  Verify with:
+    sddc blueprint validate blueprints/catalog/lab-staging-cluster/1.0.0/service-template.yaml
+    sddc blueprint plan    blueprints/catalog/lab-staging-cluster/1.0.0/service-template.yaml \
+                           -i blueprints/catalog/lab-staging-cluster/1.0.0/inputs.example.yaml
+    sddc blueprint apply   blueprints/catalog/lab-staging-cluster/1.0.0/service-template.yaml \
+                           -i blueprints/catalog/lab-staging-cluster/1.0.0/inputs.example.yaml \
+                           --confirm-reimage --confirm-wipe
+
+imports:
+  - _imports.yaml
+
+topology_template:
+  inputs:
+    bmc_address:        { type: string }
+    bmc_credentials_ref: { type: string, default: redfish_default }
+    talos_version:      { type: string, default: v1.13.0 }
+    kubernetes_version: { type: string, default: v1.36.0 }
+    pod_subnet:         { type: string, default: 10.244.0.0/16 }
+    service_subnet:     { type: string, default: 10.96.0.0/12 }
+    cluster_name:       { type: string, default: lab-staging-cluster }
+    linstor_pool_name:  { type: string, default: nvme-pool-lab }
+
+  node_templates:
+
+    hw:
+      type: sddc.nodes.hardware.Supermicro
+      properties:
+        bmc_address: { get_input: bmc_address }
+        bmc_credentials_ref:
+          ref: { get_input: bmc_credentials_ref }
+          vendor_hint: supermicro
+
+    incus_host:
+      type: sddc.nodes.os.IncusHost
+      properties:
+        cluster_name: { get_input: cluster_name }
+        management_subnet: 10.10.1.0/24
+      requirements:
+        - host: hw
+
+    talos_cp:
+      type: sddc.nodes.os.TalosNode
+      properties:
+        role: controlplane
+        replicas: 1
+        cpu: 4
+        memory: 8GiB
+        disk: 32GiB
+        talos_version: { get_input: talos_version }
+      requirements:
+        - host: incus_host
+
+    linstor:
+      type: sddc.nodes.storage.LinstorPool
+      properties:
+        pool_name: { get_input: linstor_pool_name }
+        replica_count: 1
+        zfs_pool: nvme
+        tier: replicated
+      requirements:
+        - host: incus_host
+
+    cluster:
+      type: sddc.nodes.k8s.TalosCluster
+      properties:
+        name: { get_input: cluster_name }
+        kubernetes_version: { get_input: kubernetes_version }
+        pod_subnet: { get_input: pod_subnet }
+        service_subnet: { get_input: service_subnet }
+        cni: cilium
+        talos_version: { get_input: talos_version }
+        addons: [argocd, ingress-nginx]
+      requirements:
+        - host: talos_cp
+
+  outputs:
+    cluster_name:
+      value: { get_input: cluster_name }
+    talos_version:
+      value: { get_input: talos_version }
+    kubernetes_version:
+      value: { get_input: kubernetes_version }

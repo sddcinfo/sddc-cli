@@ -1,0 +1,111 @@
+tosca_definitions_version: cloudify_dsl_1_3
+description: |
+  Single-node AI Factory on NVIDIA GB10 (ARM64 + Blackwell).
+
+  Stays on the existing host Linux + K3s rather than re-imaging to
+  Talos (re-imaging breaks running workloads: vLLM :8010, meeting-scribe).
+
+  Targets:
+    - Primary GB10: example-gb10 (host network)
+    - Customer GB10 at 192.168.1.100
+
+  Composes all three consumption stacks (GPU scheduler + Inference + Training)
+  on one node.
+
+imports:
+  - _imports.yaml
+
+topology_template:
+  inputs:
+    hostname:        { type: string }
+    ssh_user:        { type: string, default: ubuntu }
+    ssh_key:         { type: string, default: "~/.ssh/id_rsa" }
+    domain:          { type: string, default: gb10.sddc.local }
+    tenant_namespace_inference: { type: string, default: ai-knowledge }
+    tenant_namespace_training:  { type: string, default: ai-training }
+    llm_endpoint_url: { type: string, default: "http://host.k3s.internal:8010/v1" }
+    k3s_version:     { type: string, default: v1.32.5+k3s1 }
+
+  node_templates:
+
+    hw:
+      type: sddc.nodes.hardware.GB10
+      properties:
+        bmc_address: { get_input: hostname }   # GB10 has no BMC; reuse field for SSH host
+        ssh_user:    { get_input: ssh_user }
+        ssh_key:     { get_input: ssh_key }
+
+    host_os:
+      type: sddc.nodes.os.GB10HostOS
+      requirements:
+        - host: hw
+
+    cluster:
+      type: sddc.nodes.k8s.K3sCluster
+      properties:
+        single_node: true
+        host: { get_input: hostname }
+        k3s_version: { get_input: k3s_version }
+      requirements:
+        - host: host_os
+
+    tenant_inference:
+      type: sddc.nodes.consumption.Tenant
+      properties:
+        name: { get_input: tenant_namespace_inference }
+      requirements:
+        - host: cluster
+
+    tenant_training:
+      type: sddc.nodes.consumption.Tenant
+      properties:
+        name: { get_input: tenant_namespace_training }
+      requirements:
+        - host: cluster
+
+    scheduler:
+      type: sddc.nodes.consumption.GPUScheduler
+      properties:
+        cluster_ref: { get_input: hostname }
+        gpu_arch: blackwell-gb10
+        enable_mig: false
+        enable_time_slicing: true
+        enable_fractional: true
+        enable_dra: true
+        queues:
+          - { name: research, priority: 50, guaranteed: 0.0, over_quota: true }
+      requirements:
+        - host: cluster
+
+    inference:
+      type: sddc.nodes.consumption.InferenceStack
+      properties:
+        domain: { get_input: domain }
+        tenant_namespace: { get_input: tenant_namespace_inference }
+        gpu_partition_class: fractional
+        llm_mode: external-endpoint
+        llm_endpoint_url: { get_input: llm_endpoint_url }
+        inference_replicas: 1
+        retriever_replicas: 1
+      requirements:
+        - host: cluster
+        - tenant: tenant_inference
+        - scheduler: scheduler
+
+    training:
+      type: sddc.nodes.consumption.TrainingStack
+      properties:
+        domain: { get_input: domain }
+        tenant_namespace: { get_input: tenant_namespace_training }
+        enable_kubeflow: true
+        agents_per_queue: 1
+        enterprise: false
+      requirements:
+        - host: cluster
+        - tenant: tenant_training
+        - scheduler: scheduler
+
+  outputs:
+    chat_url:    { value: { concat: ["https://chat.", { get_input: domain }] } }
+    clearml_url: { value: { concat: ["https://clearml.", { get_input: domain }] } }
+    cluster:     { value: { get_input: hostname } }

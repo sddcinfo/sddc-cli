@@ -1,0 +1,213 @@
+# kube-prometheus-stack Helm values - NON-lab-current clusters only.
+#
+# lab-current is delivered via the ArgoCD Application in
+# kube-prometheus-stack.yml (GitOps authoritative, unchanged). A
+# non-default cluster has no ArgoCD, so `sddc monitoring deploy-stack`
+# does a direct, always-run `helm upgrade --install` with this file.
+#
+# grafana.enabled is FALSE here on purpose: there is exactly one global
+# Grafana, on lab-current, with a Prometheus datasource per cluster
+# (see `sddc monitoring reconcile-global-grafana`). __TOKENS__ are
+# substituted by sddc.tools.k8s.render_manifest from cluster-config.json.
+nameOverride: ""
+fullnameOverride: ""
+
+prometheus:
+  prometheusSpec:
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: linstor-replicated
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 100Gi
+    retention: 30d
+    retentionSize: 90GB
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        cpu: 2000m
+        memory: 8Gi
+    replicas: 2
+    secrets:
+    - kube-etcd-client-certs
+    - incus-client-certs
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    externalLabels:
+      cluster: __CLUSTER_NAME__
+      environment: staging
+    additionalScrapeConfigs:
+    # Incus hosts run immutable IncusOS - scrape Incus's native
+    # Prometheus endpoint with the Incus client cert (no on-host
+    # node_exporter is possible on IncusOS).
+    - job_name: 'incus-hosts'
+      scheme: https
+      metrics_path: '/1.0/metrics'
+      tls_config:
+        insecure_skip_verify: true
+        cert_file: /etc/prometheus/secrets/incus-client-certs/client.crt
+        key_file: /etc/prometheus/secrets/incus-client-certs/client.key
+      static_configs:
+      - targets:
+        - '10.10.1.21:8443'
+        - '10.10.1.22:8443'
+        - '10.10.1.23:8443'
+        - '10.10.1.24:8443'
+      scrape_interval: 30s
+      scrape_timeout: 15s
+    - job_name: 'bare-metal-mgmt'
+      static_configs:
+      - targets: ['10.10.1.1:9100']
+      metrics_path: '/metrics'
+      scrape_interval: 30s
+      scrape_timeout: 10s
+    - job_name: 'linstor-controller'
+      static_configs:
+      - targets: ['__LINSTOR_SCRAPE_TARGET__']
+      metrics_path: '/metrics'
+      scrape_interval: 30s
+      scrape_timeout: 15s
+    - job_name: 'blackbox-https'
+      metrics_path: /probe
+      params:
+        module: [http_2xx_tls]
+      static_configs:
+      - targets: __BLACKBOX_HTTPS_TARGETS__
+      relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter.monitoring.svc:9115
+      scrape_interval: 60s
+    - job_name: 'blackbox-icmp'
+      metrics_path: /probe
+      params:
+        module: [icmp]
+      static_configs:
+      - targets: __BLACKBOX_ICMP_TARGETS__
+      relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter.monitoring.svc:9115
+      scrape_interval: 60s
+    - job_name: 'blackbox-dns'
+      metrics_path: /probe
+      params:
+        module: [dns_udp]
+      static_configs:
+      - targets: __BLACKBOX_DNS_TARGETS__
+      relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter.monitoring.svc:9115
+      scrape_interval: 120s
+    - job_name: 'snmp-mikrotik'
+      metrics_path: /snmp
+      params:
+        module: [mikrotik]
+        auth: [mikrotik_v3]
+      static_configs:
+      - targets: ['__MIKROTIK_HOST__']
+      relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: snmp-exporter.monitoring.svc:9116
+      scrape_interval: 60s
+      scrape_timeout: 30s
+    - job_name: 'ipmi'
+      metrics_path: /ipmi
+      params:
+        module: [default]
+      static_configs:
+      - targets: __BMC_IP_TARGETS__
+      relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: ipmi-exporter.monitoring.svc:9290
+      scrape_interval: 300s
+      scrape_timeout: 60s
+
+grafana:
+  enabled: false
+
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    alertmanagerConfigSelector:
+      matchLabels:
+        release: kube-prometheus-stack
+    alertmanagerConfigMatcherStrategy:
+      type: None
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: linstor-replicated
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+    replicas: 2
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+nodeExporter:
+  enabled: true
+kubeStateMetrics:
+  enabled: true
+kubeApiServer:
+  enabled: true
+kubeControllerManager:
+  enabled: true
+kubeScheduler:
+  enabled: true
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: true
+  serviceMonitor:
+    scheme: https
+    insecureSkipVerify: false
+    caFile: /etc/prometheus/secrets/kube-etcd-client-certs/ca.crt
+    certFile: /etc/prometheus/secrets/kube-etcd-client-certs/healthcheck-client.crt
+    keyFile: /etc/prometheus/secrets/kube-etcd-client-certs/healthcheck-client.key
+kubelet:
+  enabled: true
+  serviceMonitor:
+    cAdvisorMetricRelabelings:
+    - sourceLabels: [__name__]
+      regex: 'container_cpu_usage_seconds_total|container_memory_usage_bytes'
+      action: drop
+prometheusOperator:
+  enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

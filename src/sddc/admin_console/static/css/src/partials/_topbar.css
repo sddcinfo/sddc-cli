@@ -1,0 +1,44 @@
+/* --- Header / footer alignment with the card grid -------------------------
+ * The topbar and footer are full-viewport bands while .nd-main is capped at
+ * 2560px and centered, so their contents never shared edges with the grid.
+ * Zero the outer horizontal padding (admin.css is a generated build; the
+ * override lives here) and give the inner wrappers the SAME max-width +
+ * side padding as .nd-main at each breakpoint. The inner wrapper also owns
+ * the row layout: the outer flex has a single child now. */
+.nd-topbar { padding-left: 0; padding-right: 0; }
+.nd-footer { padding-left: 0; padding-right: 0; }
+
+.nd-topbar-inner,
+.nd-footer-inner {
+  max-width: 2560px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 0 var(--space-md);
+}
+
+.nd-topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  height: 100%;
+}
+
+.nd-footer-inner { text-align: center; }
+
+@media (max-width: 30rem) {
+  .nd-topbar-inner,
+  .nd-footer-inner { padding: 0 var(--space-sm); }
+}
+
+/* One consistent size for the topbar text links. */
+.nd-topbar-inner .nd-app-link { font-size: .72rem; }
+
+/* System status + job activity pills in the topbar (replaces the status card). */
+#nd-topbar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+

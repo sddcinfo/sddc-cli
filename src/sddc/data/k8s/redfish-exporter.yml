@@ -1,0 +1,120 @@
+---
+# Redfish hardware exporter. nodes.json is data-driven from
+# cluster-config.json `bmc.hosts` (render_manifest substitutes
+# __BMC_NODES_JSON__). The redfish-credentials secret is applied at
+# deploy time from the age store by `sddc monitoring deploy-redfish`.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redfish-exporter-config
+  namespace: monitoring
+data:
+  nodes.json: |
+    {"nodes": __BMC_NODES_JSON__}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redfish-exporter
+  namespace: monitoring
+  labels:
+    app: redfish-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redfish-exporter
+  template:
+    metadata:
+      labels:
+        app: redfish-exporter
+    spec:
+      containers:
+      - name: redfish-exporter
+        image: python:3.14-slim
+        command: ["python3", "/scripts/redfish-exporter.py"]
+        ports:
+        - containerPort: 9220
+          name: metrics
+        volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
+        - name: config
+          mountPath: /config
+          readOnly: true
+        env:
+        - name: REDFISH_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: redfish-credentials
+              key: REDFISH_AUTH
+              optional: true
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+      volumes:
+      - name: scripts
+        configMap:
+          name: redfish-exporter-scripts
+      - name: config
+        configMap:
+          name: redfish-exporter-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redfish-exporter
+  namespace: monitoring
+  labels:
+    app: redfish-exporter
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9220
+    targetPort: 9220
+    protocol: TCP
+    name: metrics
+  selector:
+    app: redfish-exporter
+---
+# Fast health profile - power/thermal/fan.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: redfish-exporter-health
+  namespace: monitoring
+  labels:
+    app: redfish-exporter
+spec:
+  selector:
+    matchLabels:
+      app: redfish-exporter
+  endpoints:
+  - port: metrics
+    path: /metrics/health
+    interval: 60s
+    scrapeTimeout: 30s
+---
+# Slow inventory profile - PSU/SMART/BIOS-FW (BMCs are slow; long
+# interval + exporter-side 15m cache so Prometheus never hammers them).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: redfish-exporter-inventory
+  namespace: monitoring
+  labels:
+    app: redfish-exporter
+spec:
+  selector:
+    matchLabels:
+      app: redfish-exporter
+  endpoints:
+  - port: metrics
+    path: /metrics/inventory
+    interval: 900s
+    scrapeTimeout: 60s
